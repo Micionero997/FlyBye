@@ -19,8 +19,8 @@ Interfaccia in stile Apple "Liquid Glass" (pannello pieno e ben leggibile, angol
 
 Due pacchetti, entrambi per Linux x86_64:
 
-- **`.deb`** (Ubuntu, Debian, Mint, Pop!_OS): `sudo apt install ./FlyBye-0.1.9-amd64.deb`, poi cerca *FlyBye* tra le applicazioni.
-- **`.AppImage`** (qualsiasi distribuzione): `chmod +x FlyBye-0.1.9-x86_64.AppImage && ./FlyBye-0.1.9-x86_64.AppImage --no-sandbox`
+- **`.deb`** (Ubuntu, Debian, Mint, Pop!_OS): `sudo apt install ./FlyBye-0.1.10-amd64.deb`, poi cerca *FlyBye* tra le applicazioni.
+- **`.AppImage`** (qualsiasi distribuzione): `chmod +x FlyBye-0.1.10-x86_64.AppImage && ./FlyBye-0.1.10-x86_64.AppImage --no-sandbox`
 
 I pacchetti si scaricano dalla pagina *Releases* del repository, oppure dagli artifact dell'azione
 *Build Linux* su GitHub, oppure si compilano da soli con `npm run dist` (finiscono in `dist/`).
@@ -88,7 +88,7 @@ Non serve nessuna chiave API.
 2. Se Flightradar24 non risponde, **[adsbdb.com](https://www.adsbdb.com)** per la rotta e **[adsb.lol](https://adsb.lol)**
    per la posizione ADS-B in tempo reale. Questa fonte non ha gli orari, quindi la durata viene stimata dalla distanza.
 
-Mappa: © OpenStreetMap, stile CARTO, con [Leaflet](https://leafletjs.com).
+Mappa: Esri World Street Map (senza chiave), con OpenStreetMap come riserva, disegnata con [Leaflet](https://leafletjs.com).
 
 Gli endpoint di Flightradar24 non sono un'API ufficiale e possono cambiare: l'app è pensata per uso personale.
 

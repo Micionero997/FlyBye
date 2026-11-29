@@ -76,6 +76,7 @@ async function search(code) {
   stopTimers();
   fitted = false;
   lastPos = null;
+  track = [];
   document.body.classList.add('loading');
   // Se c'è già un volo a schermo lo lasciamo lì finché arriva il nuovo:
   // il caricamento si vede dal pulsante che pulsa.
@@ -98,6 +99,7 @@ async function refreshLookup() {
   if (!current) return;
   const res = await window.flybye.lookup(current.flight.number || $('code').value);
   if (res.ok) {
+    if (current.flight.airborne && res.flight.id === current.flight.id) res.flight.airborne = true;
     current = { provider: res.provider, flight: res.flight };
     render();
   }
@@ -156,7 +158,7 @@ function render() {
   showRouteMap();
   const nearDeparture = s.dep && Date.now() > s.dep - 15 * 60e3;
   const canPoll = !s.landed && !s.canceled &&
-    (s.departed || nearDeparture || current.provider === 'adsb' || current.provider === 'mock');
+    (s.departed || s.onGround || nearDeparture || current.provider === 'adsb' || current.provider === 'mock');
   $('not-departed').hidden = s.departed || s.landed || s.canceled || current.provider === 'adsb';
   if (canPoll && !positionTimer) {
     updatePosition();
@@ -232,11 +234,18 @@ function ensureMap() {
   if (map) return;
   const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true });
-  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`, {
-    subdomains: 'abcd',
-    maxZoom: 18,
-    attribution: '© OpenStreetMap © CARTO',
-  }).addTo(map);
+  // Mappe Esri, gratuite e senza chiave. Se non rispondono si passa a OpenStreetMap.
+  const esri = dark
+    ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+    : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+  const base = L.tileLayer(esri, { maxZoom: 16, attribution: 'Tiles © Esri' }).addTo(map);
+  let errors = 0;
+  base.on('tileerror', () => {
+    errors += 1;
+    if (errors !== 4) return;
+    map.removeLayer(base);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+  });
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   layers = L.layerGroup().addTo(map);
 }
@@ -255,6 +264,7 @@ const airportIcon = (label) =>
 let fitted = false;
 
 let lastPos = null;
+let track = [];
 
 async function updatePosition() {
   if (!current) return;
@@ -273,8 +283,22 @@ async function updatePosition() {
     }
     return;
   }
+  // Se la posizione dice che l'aereo vola (veloce o in quota), è decollato
+  // anche se la fonte non ha ancora segnato il decollo.
+  const flying = (pos.speedKts || 0) > 60 || (pos.altitudeFt || 0) > 500;
+  if (flying !== Boolean(current.flight.airborne)) {
+    current.flight.airborne = flying;
+    render();
+  }
   $('not-departed').hidden = true;
   $('not-departed').textContent = tr('mapSoon');
+  // Se la fonte non dà la traccia, la costruiamo con le posizioni ricevute.
+  if (!pos.trail) {
+    if (!track.length || track[track.length - 1][0] !== pos.lat || track[track.length - 1][1] !== pos.lon) {
+      track.push([pos.lat, pos.lon]);
+    }
+    if (track.length > 1) pos.trail = track.slice();
+  }
   lastPos = pos;
   drawMap(pos);
   setFooter();
@@ -336,8 +360,11 @@ function drawMap(pos) {
   if (to && from.distanceTo(to) > 0.5) angle = (Math.atan2(to.x - from.x, from.y - to.y) * 180) / Math.PI;
   L.marker(here, { icon: planeIcon(angle), zIndexOffset: 1000 }).addTo(layers);
 
-  $('m-alt').textContent = pos.altitudeFt != null ? `${Math.round(pos.altitudeFt * 0.3048).toLocaleString(I18N.getLocale())} m` : '';
-  $('m-spd').textContent = pos.speedKts != null ? `${Math.round(pos.speedKts * 1.852)} km/h` : '';
+  const grounded = !((pos.speedKts || 0) > 60 || (pos.altitudeFt || 0) > 500);
+  $('m-alt').textContent = grounded
+    ? tr('onGround')
+    : pos.altitudeFt != null ? `${Math.round(pos.altitudeFt * 0.3048).toLocaleString(I18N.getLocale())} m` : '';
+  $('m-spd').textContent = !grounded && pos.speedKts != null ? `${Math.round(pos.speedKts * 1.852)} km/h` : '';
   $('m-alt').hidden = !$('m-alt').textContent;
   $('m-spd').hidden = !$('m-spd').textContent;
 }

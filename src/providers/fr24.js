@@ -6,6 +6,7 @@
 
 const LIST_URL = 'https://api.flightradar24.com/common/v1/flight/list.json';
 const DETAIL_URL = 'https://data-live.flightradar24.com/clickhandler/';
+const DETAIL_URL_CLOUD = 'https://data-cloud.flightradar24.com/clickhandler/';
 const FEED_URL = 'https://data-cloud.flightradar24.com/zones/fcgi/feed.js';
 
 const HEADERS = {
@@ -100,7 +101,13 @@ async function lookup(fetchJson, code) {
 // Traccia completa dal dettaglio del volo.
 async function positionFromDetail(fetchJson, flight) {
   if (!flight || !flight.id) return null;
-  const json = await fetchJson(`${DETAIL_URL}?version=1.5&flight=${encodeURIComponent(flight.id)}`, HEADERS);
+  const q = `?version=1.5&flight=${encodeURIComponent(flight.id)}`;
+  let json;
+  try {
+    json = await fetchJson(DETAIL_URL + q, HEADERS);
+  } catch {
+    json = await fetchJson(DETAIL_URL_CLOUD + q, HEADERS);
+  }
   const trail = (json && json.trail) || [];
   if (!trail.length) return null;
   const last = trail[0];

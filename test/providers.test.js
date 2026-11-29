@@ -189,3 +189,16 @@ test('adsb: cerca anche per immatricolazione se il nominativo non trova nulla', 
   assert.strictEqual(pos.lat, 48);
   assert.ok(seen[0].includes('/callsign/RYR9611') && seen[1].includes('/reg/EI-IHA'));
 });
+
+test('live ma senza decollo reale: in partenza, non in volo', () => {
+  const now = Date.UTC(2026, 10, 29, 20, 10);
+  const f = { live: true, times: { scheduledDeparture: now - 20 * 60e3, scheduledArrival: now + 160 * 60e3, estimatedDeparture: now - 6 * 60e3 } };
+  let s = summarize(f, now);
+  assert.strictEqual(s.departed, false);
+  assert.strictEqual(s.onGround, true);
+  assert.strictEqual(statusLabel(f, s).text, 'In partenza');
+  assert.strictEqual(s.remaining, null);
+  f.airborne = true;
+  s = summarize(f, now);
+  assert.strictEqual(statusLabel(f, s).text, 'In volo');
+});
