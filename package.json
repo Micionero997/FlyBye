@@ -1,6 +1,6 @@
 {
   "name": "flybye",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Widget desktop sempre in primo piano per tracciare un volo dal suo codice",
   "main": "src/main.js",
   "author": {

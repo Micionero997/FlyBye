@@ -202,3 +202,17 @@ test('live ma senza decollo reale: in partenza, non in volo', () => {
   s = summarize(f, now);
   assert.strictEqual(statusLabel(f, s).text, 'In volo');
 });
+
+test('appena decollato con stima di arrivo non credibile: durata dal previsto', () => {
+  const sd = Date.UTC(2026, 10, 29, 19, 50);
+  const sa = Date.UTC(2026, 10, 29, 22, 50);
+  const rd = Date.UTC(2026, 10, 29, 20, 25);
+  // Caso reale FR9611: decollo 20:25Z, stima arrivo 22:15Z (1 h 50 su 3 h previste).
+  const f = { live: true, times: { scheduledDeparture: sd, scheduledArrival: sa, realDeparture: rd, estimatedArrival: Date.UTC(2026, 10, 29, 22, 15) } };
+  const s = summarize(f, rd + 2 * 60e3);
+  assert.strictEqual(fmtDuration(s.duration), '3 h');
+  assert.strictEqual(s.arr, rd + 3 * 3600e3);
+  // Stima credibile (2 h 40 min di volo): viene usata.
+  const g = { ...f, times: { ...f.times, estimatedArrival: rd + 160 * 60e3 } };
+  assert.strictEqual(fmtDuration(summarize(g, rd + 60e3).duration), '2 h 40 min');
+});

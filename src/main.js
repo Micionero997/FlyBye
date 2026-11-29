@@ -105,6 +105,9 @@ ipcMain.handle('flight:lookup', async (_e, code) => {
     const res = await lookupFlight(fetchJson, code, { useMock: USE_MOCK });
     const f = res.flight;
     debugLog(`ricerca ${code}: ${res.provider} id=${f.id} nominativo=${f.callsign} reg=${f.registration} hex=${f.hex} live=${f.live} stato=${f.statusType}`);
+    const iso = (v) => (v ? new Date(v).toISOString().slice(11, 16) + 'Z' : '-');
+    const tt = f.times || {};
+    debugLog(`orari ${code}: prev ${iso(tt.scheduledDeparture)}→${iso(tt.scheduledArrival)} reali ${iso(tt.realDeparture)}→${iso(tt.realArrival)} stimati ${iso(tt.estimatedDeparture)}→${iso(tt.estimatedArrival)}`);
     return { ok: true, ...res };
   } catch (err) {
     return { ok: false, error: err.message, code: err.code || null, vars: err.vars || null };

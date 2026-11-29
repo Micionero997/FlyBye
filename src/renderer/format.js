@@ -51,8 +51,15 @@
     if (!arr) {
       const est = t.estimatedArrival || null;
       const projected = dep && schedDuration ? dep + schedDuration : null;
+      // Stima non credibile: prima del decollo se è più vicina alla partenza della
+      // durata prevista (meno 10 minuti); dopo il decollo se implica un volo più
+      // corto del 75% del previsto (succede appena decollati, quando la stima
+      // della fonte non è ancora aggiornata).
       const staleEstimate =
-        est && projected && !t.realDeparture && est < projected - 10 * 60e3;
+        est && projected && schedDuration &&
+        (t.realDeparture
+          ? est - dep < schedDuration * 0.75
+          : est < projected - 10 * 60e3);
       arr = (staleEstimate ? projected : est) || projected || t.scheduledArrival || null;
     }
 
