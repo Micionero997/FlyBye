@@ -28,7 +28,19 @@ $('btn-pin').onclick = () => {
 };
 
 const panel = $('panel');
-new ResizeObserver(() => window.flybye.resize(panel.offsetHeight)).observe(panel);
+// Adatta l'altezza della finestra al contenuto, aspettando che il layout si
+// stabilizzi per non far saltare la finestra a ogni piccolo cambiamento.
+let resizeTimer = null;
+let lastHeight = 0;
+new ResizeObserver(() => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const h = Math.ceil(panel.getBoundingClientRect().height);
+    if (Math.abs(h - lastHeight) < 2) return;
+    lastHeight = h;
+    window.flybye.resize(h);
+  }, 150);
+}).observe(panel);
 
 // ---------- ricerca ----------
 $('search').addEventListener('submit', (e) => {
@@ -49,7 +61,9 @@ async function search(code) {
   stopTimers();
   fitted = false;
   document.body.classList.add('loading');
-  showMessage('Cerco il volo…');
+  // Se c'è già un volo a schermo lo lasciamo lì finché arriva il nuovo:
+  // il caricamento si vede dal pulsante che pulsa.
+  if ($('result').hidden) showMessage('Cerco il volo…');
   const res = await window.flybye.lookup(code);
   document.body.classList.remove('loading');
   if (!res.ok) {
