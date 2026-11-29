@@ -40,11 +40,26 @@
     now = now || Date.now();
     const t = flight.times || {};
     const dep = t.realDeparture || t.estimatedDeparture || t.scheduledDeparture || null;
-    const arr = t.realArrival || t.estimatedArrival || t.scheduledArrival || null;
+    const schedDuration =
+      t.scheduledDeparture && t.scheduledArrival ? t.scheduledArrival - t.scheduledDeparture : null;
+
+    // Arrivo: quello reale, poi la stima della fonte. Prima del decollo le fonti
+    // spesso lasciano l'arrivo previsto anche se la partenza slitta: in quel caso
+    // (stima mancante, o più vicina alla partenza della durata prevista) l'arrivo
+    // si sposta in avanti dello stesso ritardo della partenza.
+    let arr = t.realArrival || null;
+    if (!arr) {
+      const est = t.estimatedArrival || null;
+      const projected = dep && schedDuration ? dep + schedDuration : null;
+      const staleEstimate =
+        est && projected && !t.realDeparture && est < projected - 10 * 60e3;
+      arr = (staleEstimate ? projected : est) || projected || t.scheduledArrival || null;
+    }
+
     let duration = null;
     let durationEstimated = false;
-    if (dep && arr) duration = arr - dep;
-    else if (t.scheduledDeparture && t.scheduledArrival) duration = t.scheduledArrival - t.scheduledDeparture;
+    if (dep && arr && arr > dep) duration = arr - dep;
+    else if (schedDuration) duration = schedDuration;
     else if (flight.estimatedDurationMs) {
       duration = flight.estimatedDurationMs;
       durationEstimated = true;

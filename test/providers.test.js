@@ -143,3 +143,25 @@ test('interfaccia in inglese e nomi locali delle città', () => {
   assert.strictEqual(localCity('Munich'), 'München');
   assert.strictEqual(localCity('Dublin'), 'Dublin');
 });
+
+test('ritardo in partenza: l\'arrivo slitta e la durata non cambia', () => {
+  const dep = Date.UTC(2026, 10, 29, 18, 50);
+  const arr = Date.UTC(2026, 10, 29, 21, 50);
+  const late = dep + 40 * 60e3;
+  // La fonte aggiorna solo la partenza e lascia l'arrivo previsto.
+  const f = { times: { scheduledDeparture: dep, scheduledArrival: arr, estimatedDeparture: late } };
+  const s = summarize(f, dep - 3600e3);
+  assert.strictEqual(s.dep, late);
+  assert.strictEqual(s.arr, arr + 40 * 60e3);
+  assert.strictEqual(fmtDuration(s.duration), '3 h');
+  assert.strictEqual(Math.round(s.arrDelay / 60e3), 40);
+  // Stima di arrivo vecchia (uguale all'orario previsto): viene ignorata.
+  const g = { times: { ...f.times, estimatedArrival: arr } };
+  assert.strictEqual(summarize(g, dep - 3600e3).arr, arr + 40 * 60e3);
+  // Stima di arrivo nuova e coerente: viene usata.
+  const h = { times: { ...f.times, estimatedArrival: arr + 30 * 60e3 } };
+  assert.strictEqual(summarize(h, dep - 3600e3).arr, arr + 30 * 60e3);
+  // Dopo il decollo vale la stima della fonte, anche se più corta.
+  const k = { live: true, times: { ...f.times, realDeparture: late, estimatedArrival: arr + 25 * 60e3 } };
+  assert.strictEqual(summarize(k, late + 60e3).arr, arr + 25 * 60e3);
+});
