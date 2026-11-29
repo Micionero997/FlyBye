@@ -14,7 +14,17 @@ Interfaccia in stile Apple "Liquid Glass", con tema chiaro/scuro automatico.
 | --- | --- |
 | ![chiaro](docs/screenshot-light.jpg) | ![scuro](docs/screenshot-dark.jpg) |
 
-## Avvio (Linux, Ubuntu)
+## Installazione (Linux)
+
+Due pacchetti, entrambi per Linux x86_64:
+
+- **`.deb`** (Ubuntu, Debian, Mint, Pop!_OS): `sudo apt install ./FlyBye-0.1.0-amd64.deb`, poi cerca *FlyBye* tra le applicazioni.
+- **`.AppImage`** (qualsiasi distribuzione): `chmod +x FlyBye-0.1.0-x86_64.AppImage && ./FlyBye-0.1.0-x86_64.AppImage --no-sandbox`
+
+I pacchetti si scaricano dalla pagina *Releases* del repository, oppure dagli artifact dell'azione
+*Build Linux* su GitHub, oppure si compilano da soli con `npm run dist` (finiscono in `dist/`).
+
+## Avvio dai sorgenti (Linux, Ubuntu)
 
 Serve Node.js 18 o più recente (`node -v` per controllare). Il pacchetto `nodejs` di Ubuntu 22.04 è troppo vecchio,
 quindi installalo così:
@@ -41,13 +51,15 @@ npm run demo
 - Pallini in alto a sinistra: rosso chiude, giallo riduce a icona, verde attiva/disattiva il *sempre in primo piano*.
 - All'avvio riapre l'ultimo volo cercato. I dati si aggiornano da soli (stato ogni minuto, posizione ogni 15 secondi).
 
-### Creare un'app installabile
+### Creare i pacchetti
 
 ```bash
-npm run dist     # crea dist/FlyBye-*.AppImage e un pacchetto .deb
+npm run dist     # crea dist/FlyBye-*.AppImage e dist/FlyBye-*.deb
 ```
 
-Per farlo partire all'accensione, aggiungi l'AppImage in *Applicazioni d'avvio* (Startup Applications).
+Per pubblicare una release con i pacchetti allegati basta creare un tag: `git tag v0.1.0 && git push --tags`.
+
+Per farlo partire all'accensione, aggiungi *FlyBye* in *Applicazioni d'avvio* (Startup Applications).
 
 ### Se non si apre (Ubuntu 24.04)
 
