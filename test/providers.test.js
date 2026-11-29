@@ -80,3 +80,24 @@ test('summarize: durata, avanzamento e stato', () => {
   assert.strictEqual(fmtDuration(s.duration), '2 h');
   assert.strictEqual(fmtDuration(150 * 60e3), '2 h 30 min');
 });
+
+test('delayAlert: avvisa a 15 minuti e poi ogni 15 in più', () => {
+  const { delayAlert } = require('../src/renderer/format');
+  const now = Date.UTC(2026, 0, 1, 12);
+  const mk = (delayMin) => ({
+    id: 'x', number: 'FR9611',
+    origin: { iata: 'DUB', timezone: 'Europe/Dublin' }, destination: { iata: 'FCO', timezone: 'Europe/Rome' },
+    times: { scheduledDeparture: now, scheduledArrival: now + 3 * 3600e3, estimatedDeparture: now + delayMin * 60e3, estimatedArrival: now + 3 * 3600e3 + delayMin * 60e3 },
+  });
+  const alert = (d, last) => delayAlert(mk(d), summarize(mk(d), now - 3600e3), last);
+  assert.strictEqual(alert(10), null);
+  const a = alert(20);
+  assert.strictEqual(a.level, 1);
+  assert.match(a.title, /FR9611 in ritardo di 20 min/);
+  assert.match(a.body, /DUB → FCO/);
+  assert.strictEqual(alert(25, 1), null);
+  assert.strictEqual(alert(31, 1).level, 2);
+  const canceled = { ...mk(0), statusType: 'canceled' };
+  assert.strictEqual(delayAlert(canceled, summarize(canceled, now), undefined).level, 'canceled');
+  assert.strictEqual(delayAlert(canceled, summarize(canceled, now), 'canceled'), null);
+});

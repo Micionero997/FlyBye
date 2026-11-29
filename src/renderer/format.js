@@ -71,7 +71,40 @@
     return { text: 'Rotta trovata', tone: 'gray' };
   }
 
-  const api = { fmtTime, fmtDay, fmtDuration, summarize, statusLabel };
+  // Decide se avvisare per un ritardo. Avvisa la prima volta che il ritardo
+  // supera i 15 minuti e poi ogni volta che cresce di altri 15 minuti.
+  // `last` è il livello già notificato per questo volo (o undefined).
+  function delayAlert(flight, s, last) {
+    const t = flight.times || {};
+    const key = flight.id || `${flight.number}-${t.scheduledDeparture || ''}`;
+    const code = flight.number || flight.callsign || '';
+    const route = `${(flight.origin && (flight.origin.iata || flight.origin.icao)) || ''} → ${(flight.destination && (flight.destination.iata || flight.destination.icao)) || ''}`;
+    if (s.canceled) {
+      if (last === 'canceled') return null;
+      return { key, level: 'canceled', title: `${code} cancellato`, body: `Il volo ${route} risulta cancellato.` };
+    }
+    if (flight.statusType === 'diverted') {
+      if (last === 'diverted') return null;
+      return { key, level: 'diverted', title: `${code} dirottato`, body: `Il volo ${route} è stato dirottato.` };
+    }
+    if (s.landed) return null;
+    const delay = Math.max(s.depDelay || 0, s.arrDelay || 0);
+    const minutes = Math.round(delay / 60000);
+    if (minutes < 15) return null;
+    const level = Math.floor(minutes / 15);
+    if (typeof last === 'number' && level <= last) return null;
+    const parts = [];
+    if (s.depDelay >= 5 * 60e3 && s.dep) parts.push(`partenza ${fmtTime(s.dep, flight.origin && flight.origin.timezone)} invece di ${fmtTime(t.scheduledDeparture, flight.origin && flight.origin.timezone)}`);
+    if (s.arrDelay >= 5 * 60e3 && s.arr) parts.push(`arrivo ${fmtTime(s.arr, flight.destination && flight.destination.timezone)} invece di ${fmtTime(t.scheduledArrival, flight.destination && flight.destination.timezone)}`);
+    return {
+      key,
+      level,
+      title: `${code} in ritardo di ${fmtDuration(delay)}`,
+      body: `${route}: ${parts.join(', ') || 'orari aggiornati'}.`,
+    };
+  }
+
+  const api = { fmtTime, fmtDay, fmtDuration, summarize, statusLabel, delayAlert };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FlyFormat = api;
 })(typeof window !== 'undefined' ? window : globalThis);

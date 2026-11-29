@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, net, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, net, screen, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { lookupFlight, flightPosition } = require('./providers');
@@ -131,6 +131,23 @@ ipcMain.on('window:pin', (_e, pinned) => {
 });
 ipcMain.on('window:minimize', () => win && win.minimize());
 ipcMain.on('window:close', () => app.quit());
+
+ipcMain.on('notify', (_e, title, body) => {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({
+    title: String(title),
+    body: String(body),
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    urgency: 'critical',
+  });
+  n.on('click', () => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+  n.show();
+});
 
 app.whenReady().then(() => {
   // Su Linux la trasparenza funziona solo se la finestra viene creata
