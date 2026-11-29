@@ -94,8 +94,8 @@
     const level = Math.floor(minutes / 15);
     if (typeof last === 'number' && level <= last) return null;
     const parts = [];
-    if (s.depDelay >= 5 * 60e3 && s.dep) parts.push(`partenza ${fmtTime(s.dep, flight.origin && flight.origin.timezone)} invece di ${fmtTime(t.scheduledDeparture, flight.origin && flight.origin.timezone)}`);
-    if (s.arrDelay >= 5 * 60e3 && s.arr) parts.push(`arrivo ${fmtTime(s.arr, flight.destination && flight.destination.timezone)} invece di ${fmtTime(t.scheduledArrival, flight.destination && flight.destination.timezone)}`);
+    if (s.depDelay >= 5 * 60e3 && s.dep) parts.push(`partenza ${fmtTime(s.dep)} invece di ${fmtTime(t.scheduledDeparture)}`);
+    if (s.arrDelay >= 5 * 60e3 && s.arr) parts.push(`arrivo ${fmtTime(s.arr)} invece di ${fmtTime(t.scheduledArrival)}`);
     return {
       key,
       level,

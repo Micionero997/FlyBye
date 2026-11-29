@@ -4,7 +4,7 @@ Widget da scrivania, sempre in primo piano e trascinabile, per seguire un volo:
 scrivi il codice (es. `AZ610`, `FR1234`, `U2 3842`) e vedi
 
 - aeroporto di **partenza** e di **arrivo**
-- **orario di partenza** e **di arrivo** (nell'ora locale di ciascun aeroporto, indicata sotto l'orario, più l'orario corrispondente nel tuo fuso se è diverso; con l'orario previsto se c'è ritardo)
+- **orario di partenza** e **di arrivo** (nel fuso orario del tuo PC, con sotto in blu l'ora locale dell'aeroporto e l'orario previsto se c'è ritardo)
 - **durata** del volo e, quando è in aria, quanto manca
 - una **notifica sul desktop** se il volo accumula ritardo (dai 15 minuti in su, poi ogni 15 minuti in più) o viene cancellato
 - appena l'aereo decolla, una **mappa** con la posizione in tempo reale, la traccia percorsa, quota e velocità
@@ -19,8 +19,8 @@ Interfaccia in stile Apple "Liquid Glass" (pannello pieno e ben leggibile, angol
 
 Due pacchetti, entrambi per Linux x86_64:
 
-- **`.deb`** (Ubuntu, Debian, Mint, Pop!_OS): `sudo apt install ./FlyBye-0.1.4-amd64.deb`, poi cerca *FlyBye* tra le applicazioni.
-- **`.AppImage`** (qualsiasi distribuzione): `chmod +x FlyBye-0.1.4-x86_64.AppImage && ./FlyBye-0.1.4-x86_64.AppImage --no-sandbox`
+- **`.deb`** (Ubuntu, Debian, Mint, Pop!_OS): `sudo apt install ./FlyBye-0.1.5-amd64.deb`, poi cerca *FlyBye* tra le applicazioni.
+- **`.AppImage`** (qualsiasi distribuzione): `chmod +x FlyBye-0.1.5-x86_64.AppImage && ./FlyBye-0.1.5-x86_64.AppImage --no-sandbox`
 
 I pacchetti si scaricano dalla pagina *Releases* del repository, oppure dagli artifact dell'azione
 *Build Linux* su GitHub, oppure si compilano da soli con `npm run dist` (finiscono in `dist/`).

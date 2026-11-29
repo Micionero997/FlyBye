@@ -119,10 +119,13 @@ function render() {
   $('track-plane').style.left = `${s.progress * 100}%`;
 
   const t = flight.times;
-  $('t-dep').textContent = fmtTime(s.dep, o.timezone);
-  $('t-dep-sub').textContent = subline(s.dep, t.scheduledDeparture, s.depDelay, o);
-  $('t-arr').textContent = fmtTime(s.arr, d.timezone);
-  $('t-arr-sub').textContent = subline(s.arr, t.scheduledArrival, s.arrDelay, d);
+  // Orario grande nel fuso del PC, sotto in blu l'ora locale dell'aeroporto.
+  $('t-dep').textContent = fmtTime(s.dep);
+  $('t-dep-local').textContent = localLine(s.dep, o);
+  $('t-dep-sub').textContent = subline(s.dep, t.scheduledDeparture, s.depDelay);
+  $('t-arr').textContent = fmtTime(s.arr);
+  $('t-arr-local').textContent = localLine(s.arr, d);
+  $('t-arr-sub').textContent = subline(s.arr, t.scheduledArrival, s.arrDelay);
   $('t-dur').textContent = fmtDuration(s.duration);
   $('t-dur-sub').textContent = s.remaining != null
     ? `mancano ${fmtDuration(s.remaining)}`
@@ -158,19 +161,18 @@ function checkDelay(flight, s) {
   window.flybye.notify(alert.title, alert.body);
 }
 
-// Sotto l'orario (che è nell'ora locale dell'aeroporto): di quale città è l'ora,
-// il giorno, l'orario previsto se cambiato e, se il fuso è diverso dal tuo,
-// lo stesso orario nell'ora del tuo PC.
-function subline(best, scheduled, delay, ap) {
-  const tz = ap.timezone;
-  const lines = [];
-  lines.push(`ora di ${ap.city || ap.iata || ap.name}`);
+// Riga blu: l'orario nel fuso locale dell'aeroporto.
+function localLine(ms, ap) {
+  if (!ms || !ap.timezone) return '';
+  return `${fmtTime(ms, ap.timezone)} ora di ${ap.city || ap.iata || ap.name}`;
+}
+
+// Riga grigia: giorno e orario previsto se è cambiato, nel fuso del PC.
+function subline(best, scheduled, delay) {
   const parts = [];
-  if (best) parts.push(fmtDay(best, tz));
-  if (scheduled && Math.abs(delay) >= 5 * 60e3) parts.push(`prev. ${fmtTime(scheduled, tz)}`);
-  if (parts.length) lines.push(parts.join(' · '));
-  if (best && tz && fmtTime(best, tz) !== fmtTime(best)) lines.push(`da te ${fmtTime(best)}`);
-  return lines.join('\n');
+  if (best) parts.push(fmtDay(best));
+  if (scheduled && Math.abs(delay) >= 5 * 60e3) parts.push(`prev. ${fmtTime(scheduled)}`);
+  return parts.join(' · ');
 }
 
 function setFooter(extra) {
