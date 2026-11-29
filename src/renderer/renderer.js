@@ -120,9 +120,9 @@ function render() {
 
   const t = flight.times;
   $('t-dep').textContent = fmtTime(s.dep, o.timezone);
-  $('t-dep-sub').textContent = subline(s.dep, t.scheduledDeparture, s.depDelay, o.timezone);
+  $('t-dep-sub').textContent = subline(s.dep, t.scheduledDeparture, s.depDelay, o);
   $('t-arr').textContent = fmtTime(s.arr, d.timezone);
-  $('t-arr-sub').textContent = subline(s.arr, t.scheduledArrival, s.arrDelay, d.timezone);
+  $('t-arr-sub').textContent = subline(s.arr, t.scheduledArrival, s.arrDelay, d);
   $('t-dur').textContent = fmtDuration(s.duration);
   $('t-dur-sub').textContent = s.remaining != null
     ? `mancano ${fmtDuration(s.remaining)}`
@@ -158,12 +158,19 @@ function checkDelay(flight, s) {
   window.flybye.notify(alert.title, alert.body);
 }
 
-function subline(best, scheduled, delay, tz, extra) {
+// Sotto l'orario (che è nell'ora locale dell'aeroporto): di quale città è l'ora,
+// il giorno, l'orario previsto se cambiato e, se il fuso è diverso dal tuo,
+// lo stesso orario nell'ora del tuo PC.
+function subline(best, scheduled, delay, ap) {
+  const tz = ap.timezone;
+  const lines = [];
+  lines.push(`ora di ${ap.city || ap.iata || ap.name}`);
   const parts = [];
   if (best) parts.push(fmtDay(best, tz));
   if (scheduled && Math.abs(delay) >= 5 * 60e3) parts.push(`prev. ${fmtTime(scheduled, tz)}`);
-  if (extra) parts.push(extra);
-  return parts.join(' · ');
+  if (parts.length) lines.push(parts.join(' · '));
+  if (best && tz && fmtTime(best, tz) !== fmtTime(best)) lines.push(`da te ${fmtTime(best)}`);
+  return lines.join('\n');
 }
 
 function setFooter(extra) {

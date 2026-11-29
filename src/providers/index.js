@@ -3,7 +3,7 @@
 const fr24 = require('./fr24');
 const adsb = require('./adsb');
 const mock = require('./mock');
-const { normalizeCode } = require('./util');
+const { normalizeCode, fixTimezones } = require('./util');
 
 const PROVIDERS = { fr24, adsb, mock };
 
@@ -11,13 +11,13 @@ const PROVIDERS = { fr24, adsb, mock };
 async function lookupFlight(fetchJson, rawCode, { useMock = false } = {}) {
   const code = normalizeCode(rawCode);
   if (!code) throw new Error('Inserisci un codice volo, ad esempio AZ610.');
-  if (useMock) return { provider: 'mock', flight: await mock.lookup(null, code) };
+  if (useMock) return { provider: 'mock', flight: fixTimezones(await mock.lookup(null, code)) };
 
   const errors = [];
   for (const name of ['fr24', 'adsb']) {
     try {
       const flight = await PROVIDERS[name].lookup(fetchJson, code);
-      if (flight) return { provider: name, flight };
+      if (flight) return { provider: name, flight: fixTimezones(flight) };
     } catch (err) {
       errors.push(`${name}: ${err.message}`);
     }

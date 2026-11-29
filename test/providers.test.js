@@ -101,3 +101,27 @@ test('delayAlert: avvisa a 15 minuti e poi ogni 15 in più', () => {
   assert.strictEqual(delayAlert(canceled, summarize(canceled, now), undefined).level, 'canceled');
   assert.strictEqual(delayAlert(canceled, summarize(canceled, now), 'canceled'), null);
 });
+
+test('fixTimezones ricava il fuso dalle coordinate se manca o non è valido', () => {
+  const { fixTimezones } = require('../src/providers/util');
+  const f = fixTimezones({
+    origin: { iata: 'DUB', lat: 53.4213, lon: -6.2701, timezone: null },
+    destination: { iata: 'FCO', lat: 41.8003, lon: 12.2389, timezone: 'Non/Esiste' },
+  });
+  assert.strictEqual(f.origin.timezone, 'Europe/Dublin');
+  assert.strictEqual(f.destination.timezone, 'Europe/Rome');
+  const kept = fixTimezones({ origin: { lat: 0, lon: 0, timezone: 'Europe/Dublin' }, destination: null });
+  assert.strictEqual(kept.origin.timezone, 'Europe/Dublin');
+});
+
+test('orari nel fuso dell\'aeroporto, durata in UTC', () => {
+  const { fmtTime } = require('../src/renderer/format');
+  // 18:50 UTC del 29 novembre: 18:50 a Dublino, 19:50 a Roma.
+  const dep = Date.UTC(2026, 10, 29, 18, 50);
+  const arr = Date.UTC(2026, 10, 29, 21, 50);
+  assert.strictEqual(fmtTime(dep, 'Europe/Dublin'), '18:50');
+  assert.strictEqual(fmtTime(dep, 'Europe/Rome'), '19:50');
+  assert.strictEqual(fmtTime(arr, 'Europe/Rome'), '22:50');
+  const s = summarize({ times: { scheduledDeparture: dep, scheduledArrival: arr } }, dep - 3600e3);
+  assert.strictEqual(fmtDuration(s.duration), '3 h');
+});
