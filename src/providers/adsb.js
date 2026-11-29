@@ -60,21 +60,36 @@ async function lookup(fetchJson, code) {
   };
 }
 
-async function position(fetchJson, flight) {
-  const callsign = flight && flight.callsign;
-  if (!callsign) return null;
-  const json = await fetchJson(`https://api.adsb.lol/v2/callsign/${encodeURIComponent(callsign)}`);
-  const ac = json && Array.isArray(json.ac) ? json.ac.find((a) => typeof a.lat === 'number') : null;
-  if (!ac) return null;
-  return {
-    lat: ac.lat,
-    lon: ac.lon,
-    altitudeFt: typeof ac.alt_baro === 'number' ? ac.alt_baro : null,
-    speedKts: typeof ac.gs === 'number' ? Math.round(ac.gs) : null,
-    heading: typeof ac.track === 'number' ? ac.track : null,
-    timestamp: Date.now(),
-    trail: null,
-  };
+// Cerca l'aereo su adsb.lol: per nominativo, poi per codice del transponder
+// e per immatricolazione (le compagnie a volte usano nominativi diversi dal
+// numero del volo, es. RYR96CK per FR9611).
+async function position(fetchJson, flight, log = () => {}) {
+  if (!flight) return null;
+  const queries = [];
+  if (flight.callsign) queries.push(`callsign/${encodeURIComponent(flight.callsign)}`);
+  if (flight.hex) queries.push(`hex/${encodeURIComponent(String(flight.hex).toLowerCase())}`);
+  if (flight.registration) queries.push(`reg/${encodeURIComponent(flight.registration)}`);
+  for (const q of queries) {
+    try {
+      const json = await fetchJson(`https://api.adsb.lol/v2/${q}`);
+      const ac = json && Array.isArray(json.ac) ? json.ac.find((a) => typeof a.lat === 'number') : null;
+      if (ac) {
+        return {
+          lat: ac.lat,
+          lon: ac.lon,
+          altitudeFt: typeof ac.alt_baro === 'number' ? ac.alt_baro : null,
+          speedKts: typeof ac.gs === 'number' ? Math.round(ac.gs) : null,
+          heading: typeof ac.track === 'number' ? ac.track : null,
+          timestamp: Date.now(),
+          trail: null,
+        };
+      }
+      log(`adsb.lol ${q}: nessun aereo`);
+    } catch (err) {
+      log(`adsb.lol ${q}: ${err.message}`);
+    }
+  }
+  return null;
 }
 
 module.exports = { lookup, position };

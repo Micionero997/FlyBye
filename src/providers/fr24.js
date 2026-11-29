@@ -6,6 +6,8 @@
 
 const LIST_URL = 'https://api.flightradar24.com/common/v1/flight/list.json';
 const DETAIL_URL = 'https://data-live.flightradar24.com/clickhandler/';
+const DETAIL_URL_CLOUD = 'https://data-cloud.flightradar24.com/clickhandler/';
+const FEED_URL = 'https://data-cloud.flightradar24.com/zones/fcgi/feed.js';
 
 const HEADERS = {
   Accept: 'application/json',
@@ -52,6 +54,7 @@ function flightFrom(row) {
     airline: airline.name || null,
     aircraft: (aircraft.model && aircraft.model.text) || null,
     registration: aircraft.registration || null,
+    hex: aircraft.hex || null,
     origin: airportFrom(row.airport && row.airport.origin),
     destination: airportFrom(row.airport && row.airport.destination),
     times: {
@@ -95,9 +98,16 @@ async function lookup(fetchJson, code) {
   return pickFlight(rows);
 }
 
-async function position(fetchJson, flight) {
+// Traccia completa dal dettaglio del volo.
+async function positionFromDetail(fetchJson, flight) {
   if (!flight || !flight.id) return null;
-  const json = await fetchJson(`${DETAIL_URL}?version=1.5&flight=${encodeURIComponent(flight.id)}`, HEADERS);
+  const q = `?version=1.5&flight=${encodeURIComponent(flight.id)}`;
+  let json;
+  try {
+    json = await fetchJson(DETAIL_URL + q, HEADERS);
+  } catch {
+    json = await fetchJson(DETAIL_URL_CLOUD + q, HEADERS);
+  }
   const trail = (json && json.trail) || [];
   if (!trail.length) return null;
   const last = trail[0];
@@ -115,4 +125,50 @@ async function position(fetchJson, flight) {
   };
 }
 
-module.exports = { lookup, position, pickFlight, flightFrom };
+// Posizione dal feed della mappa live, filtrato per numero di volo e nominativo.
+// Ogni aereo è un array: [hex, lat, lon, rotta, quota, velocità, ..., numero volo (13), ..., nominativo (16)].
+async function positionFromFeed(fetchJson, flight) {
+  const filters = [];
+  if (flight.number) filters.push(`flight=${encodeURIComponent(flight.number)}`);
+  if (flight.callsign) filters.push(`callsign=${encodeURIComponent(flight.callsign)}`);
+  if (!filters.length) return null;
+  const json = await fetchJson(
+    `${FEED_URL}?${filters.join('&')}&faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=1&air=1&vehicles=0&estimated=1&maxage=14400&gliders=0&stats=0`,
+    HEADERS,
+  );
+  if (!json || typeof json !== 'object') return null;
+  const rows = Object.entries(json).filter(([, v]) => Array.isArray(v) && typeof v[1] === 'number');
+  if (!rows.length) return null;
+  const pick = rows.find(([id]) => id === flight.id) || rows[0];
+  const v = pick[1];
+  return {
+    lat: v[1],
+    lon: v[2],
+    altitudeFt: typeof v[4] === 'number' ? v[4] : null,
+    speedKts: typeof v[5] === 'number' ? v[5] : null,
+    heading: typeof v[3] === 'number' ? v[3] : null,
+    timestamp: typeof v[10] === 'number' ? v[10] * 1000 : Date.now(),
+    trail: null,
+  };
+}
+
+async function position(fetchJson, flight, log = () => {}) {
+  if (!flight) return null;
+  try {
+    const pos = await positionFromDetail(fetchJson, flight);
+    if (pos) return pos;
+    log('fr24 detail: nessuna traccia');
+  } catch (err) {
+    log(`fr24 detail: ${err.message}`);
+  }
+  try {
+    const pos = await positionFromFeed(fetchJson, flight);
+    if (pos) return pos;
+    log('fr24 feed: nessun aereo');
+  } catch (err) {
+    log(`fr24 feed: ${err.message}`);
+  }
+  return null;
+}
+
+module.exports = { lookup, position, pickFlight, flightFrom, positionFromFeed };

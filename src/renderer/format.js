@@ -40,11 +40,26 @@
     now = now || Date.now();
     const t = flight.times || {};
     const dep = t.realDeparture || t.estimatedDeparture || t.scheduledDeparture || null;
-    const arr = t.realArrival || t.estimatedArrival || t.scheduledArrival || null;
+    const schedDuration =
+      t.scheduledDeparture && t.scheduledArrival ? t.scheduledArrival - t.scheduledDeparture : null;
+
+    // Arrivo: quello reale, poi la stima della fonte. Prima del decollo le fonti
+    // spesso lasciano l'arrivo previsto anche se la partenza slitta: in quel caso
+    // (stima mancante, o più vicina alla partenza della durata prevista) l'arrivo
+    // si sposta in avanti dello stesso ritardo della partenza.
+    let arr = t.realArrival || null;
+    if (!arr) {
+      const est = t.estimatedArrival || null;
+      const projected = dep && schedDuration ? dep + schedDuration : null;
+      const staleEstimate =
+        est && projected && !t.realDeparture && est < projected - 10 * 60e3;
+      arr = (staleEstimate ? projected : est) || projected || t.scheduledArrival || null;
+    }
+
     let duration = null;
     let durationEstimated = false;
-    if (dep && arr) duration = arr - dep;
-    else if (t.scheduledDeparture && t.scheduledArrival) duration = t.scheduledArrival - t.scheduledDeparture;
+    if (dep && arr && arr > dep) duration = arr - dep;
+    else if (schedDuration) duration = schedDuration;
     else if (flight.estimatedDurationMs) {
       duration = flight.estimatedDurationMs;
       durationEstimated = true;
@@ -52,7 +67,11 @@
 
     const landed = Boolean(t.realArrival) || flight.statusType === 'landed';
     const canceled = flight.statusType === 'canceled';
-    const departed = !landed && !canceled && (Boolean(flight.live) || Boolean(t.realDeparture) || flight.statusType === 'departed');
+    // "Partito" solo se c'è il decollo reale, o se la posizione dice che vola.
+    // Il segnale live da solo non basta: c'è anche mentre l'aereo è al gate o rulla.
+    const departed = !landed && !canceled &&
+      (Boolean(t.realDeparture) || flight.statusType === 'departed' || Boolean(flight.airborne));
+    const onGround = !departed && !landed && !canceled && Boolean(flight.live);
 
     let progress = 0;
     if (landed) progress = 1;
@@ -62,13 +81,14 @@
     const depDelay = t.scheduledDeparture && dep ? dep - t.scheduledDeparture : 0;
     const arrDelay = t.scheduledArrival && arr ? arr - t.scheduledArrival : 0;
 
-    return { dep, arr, duration, durationEstimated, departed, landed, canceled, progress, remaining, depDelay, arrDelay };
+    return { dep, arr, duration, durationEstimated, departed, onGround, landed, canceled, progress, remaining, depDelay, arrDelay };
   }
 
   function statusLabel(flight, s) {
     if (s.canceled) return { text: t_('sCanceled'), tone: 'red' };
     if (s.landed) return { text: t_('sLanded'), tone: 'blue' };
     if (s.departed) return { text: t_('sInFlight'), tone: 'green' };
+    if (s.onGround) return { text: t_('sOnGround'), tone: s.depDelay > 15 * 60e3 ? 'orange' : 'blue' };
     if (flight.statusType === 'diverted') return { text: t_('sDiverted'), tone: 'red' };
     if (s.depDelay > 15 * 60e3) return { text: t_('sDelayed'), tone: 'orange' };
     if (s.dep) return { text: t_('sScheduled'), tone: 'gray' };

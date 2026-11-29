@@ -7,7 +7,7 @@ scrivi il codice (es. `AZ610`, `FR1234`, `U2 3842`) e vedi
 - **orario di partenza** e **di arrivo** (nel fuso orario del tuo PC, con sotto in blu l'ora locale dell'aeroporto e l'orario previsto se c'è ritardo)
 - **durata** del volo e, quando è in aria, quanto manca
 - una **notifica sul desktop** se il volo accumula ritardo (dai 15 minuti in su, poi ogni 15 minuti in più) o viene cancellato
-- appena l'aereo decolla, una **mappa** con la posizione in tempo reale, la traccia percorsa, quota e velocità
+- una **mappa** con la rotta e, appena l'aereo decolla, con la posizione in tempo reale, la traccia percorsa, quota e velocità
 
 Interfaccia in stile Apple "Liquid Glass" (pannello pieno e ben leggibile, angoli arrotondati), con tema chiaro/scuro automatico. L'interfaccia è in italiano o in inglese secondo la lingua del sistema, e i nomi delle città sono nella lingua del posto (Roma, München, Lisboa).
 
@@ -19,8 +19,8 @@ Interfaccia in stile Apple "Liquid Glass" (pannello pieno e ben leggibile, angol
 
 Due pacchetti, entrambi per Linux x86_64:
 
-- **`.deb`** (Ubuntu, Debian, Mint, Pop!_OS): `sudo apt install ./FlyBye-0.1.6-amd64.deb`, poi cerca *FlyBye* tra le applicazioni.
-- **`.AppImage`** (qualsiasi distribuzione): `chmod +x FlyBye-0.1.6-x86_64.AppImage && ./FlyBye-0.1.6-x86_64.AppImage --no-sandbox`
+- **`.deb`** (Ubuntu, Debian, Mint, Pop!_OS): `sudo apt install ./FlyBye-0.1.10-amd64.deb`, poi cerca *FlyBye* tra le applicazioni.
+- **`.AppImage`** (qualsiasi distribuzione): `chmod +x FlyBye-0.1.10-x86_64.AppImage && ./FlyBye-0.1.10-x86_64.AppImage --no-sandbox`
 
 I pacchetti si scaricano dalla pagina *Releases* del repository, oppure dagli artifact dell'azione
 *Build Linux* su GitHub, oppure si compilano da soli con `npm run dist` (finiscono in `dist/`).
@@ -88,7 +88,7 @@ Non serve nessuna chiave API.
 2. Se Flightradar24 non risponde, **[adsbdb.com](https://www.adsbdb.com)** per la rotta e **[adsb.lol](https://adsb.lol)**
    per la posizione ADS-B in tempo reale. Questa fonte non ha gli orari, quindi la durata viene stimata dalla distanza.
 
-Mappa: © OpenStreetMap, stile CARTO, con [Leaflet](https://leafletjs.com).
+Mappa: Esri World Street Map (senza chiave), con OpenStreetMap come riserva, disegnata con [Leaflet](https://leafletjs.com).
 
 Gli endpoint di Flightradar24 non sono un'API ufficiale e possono cambiare: l'app è pensata per uso personale.
 

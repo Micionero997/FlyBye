@@ -143,3 +143,62 @@ test('interfaccia in inglese e nomi locali delle città', () => {
   assert.strictEqual(localCity('Munich'), 'München');
   assert.strictEqual(localCity('Dublin'), 'Dublin');
 });
+
+test('ritardo in partenza: l\'arrivo slitta e la durata non cambia', () => {
+  const dep = Date.UTC(2026, 10, 29, 18, 50);
+  const arr = Date.UTC(2026, 10, 29, 21, 50);
+  const late = dep + 40 * 60e3;
+  // La fonte aggiorna solo la partenza e lascia l'arrivo previsto.
+  const f = { times: { scheduledDeparture: dep, scheduledArrival: arr, estimatedDeparture: late } };
+  const s = summarize(f, dep - 3600e3);
+  assert.strictEqual(s.dep, late);
+  assert.strictEqual(s.arr, arr + 40 * 60e3);
+  assert.strictEqual(fmtDuration(s.duration), '3 h');
+  assert.strictEqual(Math.round(s.arrDelay / 60e3), 40);
+  // Stima di arrivo vecchia (uguale all'orario previsto): viene ignorata.
+  const g = { times: { ...f.times, estimatedArrival: arr } };
+  assert.strictEqual(summarize(g, dep - 3600e3).arr, arr + 40 * 60e3);
+  // Stima di arrivo nuova e coerente: viene usata.
+  const h = { times: { ...f.times, estimatedArrival: arr + 30 * 60e3 } };
+  assert.strictEqual(summarize(h, dep - 3600e3).arr, arr + 30 * 60e3);
+  // Dopo il decollo vale la stima della fonte, anche se più corta.
+  const k = { live: true, times: { ...f.times, realDeparture: late, estimatedArrival: arr + 25 * 60e3 } };
+  assert.strictEqual(summarize(k, late + 60e3).arr, arr + 25 * 60e3);
+});
+
+test('fr24: posizione dal feed se il dettaglio non ha la traccia', async () => {
+  const fetchJson = async (url) => {
+    if (url.includes('clickhandler')) return { trail: [] };
+    if (url.includes('feed.js')) {
+      assert.match(url, /flight=FR9611/);
+      return { full_count: 1, version: 4, '3a1b2c': ['4CA123', 50.1, -2.5, 120, 37000, 450, '1234', 'T', 'B38M', 'EI-IHA', 1764446000, 'DUB', 'FCO', 'FR9611', 0, 0, 'RYR96CK'] };
+    }
+    throw new Error('url inattesa ' + url);
+  };
+  const pos = await fr24.position(fetchJson, { id: '3a1b2c', number: 'FR9611', callsign: 'RYR96CK' });
+  assert.deepStrictEqual([pos.lat, pos.lon, pos.heading, pos.altitudeFt], [50.1, -2.5, 120, 37000]);
+});
+
+test('adsb: cerca anche per immatricolazione se il nominativo non trova nulla', async () => {
+  const seen = [];
+  const fetchJson = async (url) => {
+    seen.push(url);
+    return url.includes('/reg/') ? { ac: [{ lat: 48, lon: 3, track: 140 }] } : { ac: [] };
+  };
+  const pos = await adsb.position(fetchJson, { callsign: 'RYR9611', registration: 'EI-IHA' });
+  assert.strictEqual(pos.lat, 48);
+  assert.ok(seen[0].includes('/callsign/RYR9611') && seen[1].includes('/reg/EI-IHA'));
+});
+
+test('live ma senza decollo reale: in partenza, non in volo', () => {
+  const now = Date.UTC(2026, 10, 29, 20, 10);
+  const f = { live: true, times: { scheduledDeparture: now - 20 * 60e3, scheduledArrival: now + 160 * 60e3, estimatedDeparture: now - 6 * 60e3 } };
+  let s = summarize(f, now);
+  assert.strictEqual(s.departed, false);
+  assert.strictEqual(s.onGround, true);
+  assert.strictEqual(statusLabel(f, s).text, 'In partenza');
+  assert.strictEqual(s.remaining, null);
+  f.airborne = true;
+  s = summarize(f, now);
+  assert.strictEqual(statusLabel(f, s).text, 'In volo');
+});

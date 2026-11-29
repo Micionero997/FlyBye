@@ -75,6 +75,8 @@ async function search(code) {
   if (!code) return;
   stopTimers();
   fitted = false;
+  lastPos = null;
+  track = [];
   document.body.classList.add('loading');
   // Se c'è già un volo a schermo lo lasciamo lì finché arriva il nuovo:
   // il caricamento si vede dal pulsante che pulsa.
@@ -97,6 +99,7 @@ async function refreshLookup() {
   if (!current) return;
   const res = await window.flybye.lookup(current.flight.number || $('code').value);
   if (res.ok) {
+    if (current.flight.airborne && res.flight.id === current.flight.id) res.flight.airborne = true;
     current = { provider: res.provider, flight: res.flight };
     render();
   }
@@ -149,13 +152,20 @@ function render() {
   $('t-arr').classList.toggle('late', s.arrDelay > 15 * 60e3);
 
   // La fonte di riserva non sa se il volo è partito: lo deduciamo dalla posizione.
-  const canHaveMap = s.departed || current.provider === 'adsb' || current.provider === 'mock';
+  // La mappa con la rotta c'è sempre; la posizione dell'aereo si cerca quando
+  // il volo risulta partito, oppure da 15 minuti prima della partenza in poi
+  // (le fonti a volte segnano il decollo in ritardo).
+  showRouteMap();
+  const nearDeparture = s.dep && Date.now() > s.dep - 15 * 60e3;
+  const canPoll = !s.landed && !s.canceled &&
+    (s.departed || s.onGround || nearDeparture || current.provider === 'adsb' || current.provider === 'mock');
   $('not-departed').hidden = s.departed || s.landed || s.canceled || current.provider === 'adsb';
-  if (canHaveMap && !positionTimer) {
+  if (canPoll && !positionTimer) {
     updatePosition();
     positionTimer = setInterval(updatePosition, POSITION_EVERY);
-  } else if (!canHaveMap) {
-    hideMap();
+  } else if (!canPoll && positionTimer) {
+    clearInterval(positionTimer);
+    positionTimer = null;
   }
 
   setFooter();
@@ -224,19 +234,20 @@ function ensureMap() {
   if (map) return;
   const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true });
-  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`, {
-    subdomains: 'abcd',
-    maxZoom: 18,
-    attribution: '© OpenStreetMap © CARTO',
-  }).addTo(map);
+  // Mappe Esri, gratuite e senza chiave. Se non rispondono si passa a OpenStreetMap.
+  const esri = dark
+    ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+    : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+  const base = L.tileLayer(esri, { maxZoom: 16, attribution: 'Tiles © Esri' }).addTo(map);
+  let errors = 0;
+  base.on('tileerror', () => {
+    errors += 1;
+    if (errors !== 4) return;
+    map.removeLayer(base);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+  });
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   layers = L.layerGroup().addTo(map);
-}
-
-function hideMap() {
-  $('map-wrap').hidden = true;
-  clearInterval(positionTimer);
-  positionTimer = null;
 }
 
 const planeIcon = (heading) =>
@@ -252,6 +263,9 @@ const airportIcon = (label) =>
 
 let fitted = false;
 
+let lastPos = null;
+let track = [];
+
 async function updatePosition() {
   if (!current) return;
   const flightAtCall = current.flight;
@@ -259,15 +273,46 @@ async function updatePosition() {
   if (!current || current.flight.number !== flightAtCall.number) return;
   const pos = res.ok ? res.position : null;
   if (!pos) {
+    const st = summarize(current.flight);
     if (current.provider === 'adsb') {
       $('not-departed').hidden = false;
       $('not-departed').textContent = tr('noAdsb');
-      $('map-wrap').hidden = true;
+    } else if (st.departed) {
+      $('not-departed').hidden = false;
+      $('not-departed').textContent = tr('noPosition');
     }
     return;
   }
-
+  // Se la posizione dice che l'aereo vola (veloce o in quota), è decollato
+  // anche se la fonte non ha ancora segnato il decollo.
+  const flying = (pos.speedKts || 0) > 60 || (pos.altitudeFt || 0) > 500;
+  if (flying !== Boolean(current.flight.airborne)) {
+    current.flight.airborne = flying;
+    render();
+  }
   $('not-departed').hidden = true;
+  $('not-departed').textContent = tr('mapSoon');
+  // Se la fonte non dà la traccia, la costruiamo con le posizioni ricevute.
+  if (!pos.trail) {
+    if (!track.length || track[track.length - 1][0] !== pos.lat || track[track.length - 1][1] !== pos.lon) {
+      track.push([pos.lat, pos.lon]);
+    }
+    if (track.length > 1) pos.trail = track.slice();
+  }
+  lastPos = pos;
+  drawMap(pos);
+  setFooter();
+}
+
+function showRouteMap() {
+  const { origin: o, destination: d } = current.flight;
+  if (o.lat == null || d.lat == null) return;
+  drawMap(lastPos && lastPos.flight === current.flight.number ? lastPos : null);
+}
+
+// Disegna aeroporti e rotta; se c'è la posizione, anche traccia e aereo.
+function drawMap(pos) {
+  if (pos) pos.flight = current.flight.number;
   const wasHidden = $('map-wrap').hidden;
   $('map-wrap').hidden = false;
   ensureMap();
@@ -278,22 +323,32 @@ async function updatePosition() {
 
   const { origin: o, destination: d } = current.flight;
   layers.clearLayers();
-  const here = [pos.lat, pos.lon];
+  const here = pos ? [pos.lat, pos.lon] : null;
   if (o.lat != null && d.lat != null) {
-    L.polyline([here, [d.lat, d.lon]], { color: '#0a84ff', weight: 2, opacity: 0.6, dashArray: '4 6' }).addTo(layers);
+    const ahead = here ? [here, [d.lat, d.lon]] : [[o.lat, o.lon], [d.lat, d.lon]];
+    L.polyline(ahead, { color: '#0a84ff', weight: 2, opacity: 0.6, dashArray: '4 6' }).addTo(layers);
     L.marker([o.lat, o.lon], { icon: airportIcon(o.iata || o.icao), interactive: false }).addTo(layers);
     L.marker([d.lat, d.lon], { icon: airportIcon(d.iata || d.icao), interactive: false }).addTo(layers);
   }
-  const trail = pos.trail && pos.trail.length > 1 ? pos.trail : o.lat != null ? [[o.lat, o.lon], here] : null;
-  if (trail) L.polyline(trail, { color: '#0a84ff', weight: 3.5, opacity: 0.95 }).addTo(layers);
 
   if (!fitted) {
-    const pts = [here];
+    const pts = here ? [here] : [];
     if (o.lat != null) pts.push([o.lat, o.lon]);
     if (d.lat != null) pts.push([d.lat, d.lon]);
-    map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [28, 52], paddingBottomRight: [52, 28], maxZoom: 8 });
-    fitted = true;
+    if (pts.length) {
+      map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [28, 52], paddingBottomRight: [52, 28], maxZoom: 8 });
+      fitted = true;
+    }
   }
+
+  if (!pos) {
+    $('m-alt').hidden = true;
+    $('m-spd').hidden = true;
+    return;
+  }
+
+  const trail = pos.trail && pos.trail.length > 1 ? pos.trail : o.lat != null ? [[o.lat, o.lon], here] : null;
+  if (trail) L.polyline(trail, { color: '#0a84ff', weight: 3.5, opacity: 0.95 }).addTo(layers);
 
   // Orienta l'aereo lungo la linea disegnata: l'ultimo tratto della traccia,
   // oppure la direzione verso l'arrivo. La rotta GPS va bene solo come ripiego.
@@ -305,11 +360,13 @@ async function updatePosition() {
   if (to && from.distanceTo(to) > 0.5) angle = (Math.atan2(to.x - from.x, from.y - to.y) * 180) / Math.PI;
   L.marker(here, { icon: planeIcon(angle), zIndexOffset: 1000 }).addTo(layers);
 
-  $('m-alt').textContent = pos.altitudeFt != null ? `${Math.round(pos.altitudeFt * 0.3048).toLocaleString(I18N.getLocale())} m` : '';
-  $('m-spd').textContent = pos.speedKts != null ? `${Math.round(pos.speedKts * 1.852)} km/h` : '';
+  const grounded = !((pos.speedKts || 0) > 60 || (pos.altitudeFt || 0) > 500);
+  $('m-alt').textContent = grounded
+    ? tr('onGround')
+    : pos.altitudeFt != null ? `${Math.round(pos.altitudeFt * 0.3048).toLocaleString(I18N.getLocale())} m` : '';
+  $('m-spd').textContent = !grounded && pos.speedKts != null ? `${Math.round(pos.speedKts * 1.852)} km/h` : '';
   $('m-alt').hidden = !$('m-alt').textContent;
   $('m-spd').hidden = !$('m-spd').textContent;
-  setFooter();
 }
 
 // ---------- avvio ----------
