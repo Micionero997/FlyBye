@@ -166,7 +166,7 @@ const planeIcon = (heading) =>
     className: 'plane-marker',
     iconSize: [34, 34],
     iconAnchor: [17, 17],
-    html: `<div style="transform: rotate(${heading || 0}deg)"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div>`,
+    html: `<div style="transform: rotate(${heading || 0}deg)"><svg viewBox="0 0 24 24"><path transform="translate(.5 0)" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div>`,
   });
 
 const airportIcon = (label) =>
@@ -208,7 +208,6 @@ async function updatePosition() {
   }
   const trail = pos.trail && pos.trail.length > 1 ? pos.trail : o.lat != null ? [[o.lat, o.lon], here] : null;
   if (trail) L.polyline(trail, { color: '#0a84ff', weight: 3.5, opacity: 0.95 }).addTo(layers);
-  L.marker(here, { icon: planeIcon(pos.heading), zIndexOffset: 1000 }).addTo(layers);
 
   if (!fitted) {
     const pts = [here];
@@ -217,6 +216,16 @@ async function updatePosition() {
     map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [28, 52], paddingBottomRight: [52, 28], maxZoom: 8 });
     fitted = true;
   }
+
+  // Orienta l'aereo lungo la linea disegnata: l'ultimo tratto della traccia,
+  // oppure la direzione verso l'arrivo. La rotta GPS va bene solo come ripiego.
+  let angle = pos.heading || 0;
+  const prev = trail ? trail[trail.length - 2] : null;
+  const next = d.lat != null ? [d.lat, d.lon] : null;
+  const from = prev ? map.latLngToLayerPoint(prev) : map.latLngToLayerPoint(here);
+  const to = prev ? map.latLngToLayerPoint(here) : next ? map.latLngToLayerPoint(next) : null;
+  if (to && from.distanceTo(to) > 0.5) angle = (Math.atan2(to.x - from.x, from.y - to.y) * 180) / Math.PI;
+  L.marker(here, { icon: planeIcon(angle), zIndexOffset: 1000 }).addTo(layers);
 
   $('m-alt').textContent = pos.altitudeFt != null ? `${Math.round(pos.altitudeFt * 0.3048).toLocaleString('it-IT')} m` : '';
   $('m-spd').textContent = pos.speedKts != null ? `${Math.round(pos.speedKts * 1.852)} km/h` : '';
