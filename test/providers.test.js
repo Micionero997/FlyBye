@@ -214,5 +214,7 @@ test('appena decollato con stima di arrivo non credibile: durata dal previsto', 
   assert.strictEqual(s.arr, rd + 3 * 3600e3);
   // Stima credibile (2 h 40 min di volo): viene usata.
   const g = { ...f, times: { ...f.times, estimatedArrival: rd + 160 * 60e3 } };
-  assert.strictEqual(fmtDuration(summarize(g, rd + 60e3).duration), '2 h 40 min');
+  const sg = summarize(g, rd + 60e3);
+  assert.strictEqual(sg.arr, rd + 160 * 60e3);
+  assert.strictEqual(fmtDuration(sg.duration), '3 h');
 });

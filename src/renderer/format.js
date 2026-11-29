@@ -65,8 +65,11 @@
 
     let duration = null;
     let durationEstimated = false;
-    if (dep && arr && arr > dep) duration = arr - dep;
-    else if (schedDuration) duration = schedDuration;
+    // La durata mostrata è quella prevista dalla compagnia (da gate a gate):
+    // non cambia con i ritardi. Gli orari reali e stimati spostano solo gli
+    // orari di partenza e arrivo e il tempo che manca.
+    if (schedDuration) duration = schedDuration;
+    else if (dep && arr && arr > dep) duration = arr - dep;
     else if (flight.estimatedDurationMs) {
       duration = flight.estimatedDurationMs;
       durationEstimated = true;
