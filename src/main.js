@@ -54,7 +54,9 @@ function createWindow() {
     frame: false,
     transparent: !OPAQUE,
     backgroundColor: OPAQUE ? '#1c1f26' : '#00000000',
-    resizable: false,
+    resizable: true,
+    minWidth: WIDTH,
+    maxWidth: WIDTH,
     maximizable: false,
     fullscreenable: false,
     alwaysOnTop: true,
@@ -120,10 +122,13 @@ ipcMain.on('state:set', (_e, patch) => saveState(patch));
 ipcMain.on('window:resize', (_e, height) => {
   if (!win) return;
   const h = Math.max(120, Math.min(900, Math.round(height)));
-  const [w] = win.getSize();
-  win.setResizable(true);
-  win.setSize(w, h, false);
-  win.setResizable(false);
+  const { x, y, height: current } = win.getBounds();
+  if (Math.abs(current - h) < 2) return;
+  // Larghezza e altezza bloccate con min = max: niente ridimensionamento a mano,
+  // e niente cambio di "resizable" (che su Linux fa riposizionare la finestra).
+  win.setMinimumSize(WIDTH, h);
+  win.setMaximumSize(WIDTH, h);
+  win.setBounds({ x, y, width: WIDTH, height: h }, false);
 });
 
 ipcMain.on('window:pin', (_e, pinned) => {
