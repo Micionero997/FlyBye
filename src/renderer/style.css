@@ -276,3 +276,4 @@ body.loading .search button svg { animation: pulse 0.9s ease-in-out infinite; }
 .footer { margin-top: 10px; font-size: 10.5px; color: var(--text-3); text-align: center; }
 
 .nw { white-space: nowrap; }
+[hidden] { display: none !important; }

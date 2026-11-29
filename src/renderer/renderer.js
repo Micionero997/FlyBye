@@ -75,6 +75,7 @@ async function search(code) {
   if (!code) return;
   stopTimers();
   fitted = false;
+  lastPos = null;
   document.body.classList.add('loading');
   // Se c'è già un volo a schermo lo lasciamo lì finché arriva il nuovo:
   // il caricamento si vede dal pulsante che pulsa.
@@ -149,13 +150,20 @@ function render() {
   $('t-arr').classList.toggle('late', s.arrDelay > 15 * 60e3);
 
   // La fonte di riserva non sa se il volo è partito: lo deduciamo dalla posizione.
-  const canHaveMap = s.departed || current.provider === 'adsb' || current.provider === 'mock';
+  // La mappa con la rotta c'è sempre; la posizione dell'aereo si cerca quando
+  // il volo risulta partito, oppure da 15 minuti prima della partenza in poi
+  // (le fonti a volte segnano il decollo in ritardo).
+  showRouteMap();
+  const nearDeparture = s.dep && Date.now() > s.dep - 15 * 60e3;
+  const canPoll = !s.landed && !s.canceled &&
+    (s.departed || nearDeparture || current.provider === 'adsb' || current.provider === 'mock');
   $('not-departed').hidden = s.departed || s.landed || s.canceled || current.provider === 'adsb';
-  if (canHaveMap && !positionTimer) {
+  if (canPoll && !positionTimer) {
     updatePosition();
     positionTimer = setInterval(updatePosition, POSITION_EVERY);
-  } else if (!canHaveMap) {
-    hideMap();
+  } else if (!canPoll && positionTimer) {
+    clearInterval(positionTimer);
+    positionTimer = null;
   }
 
   setFooter();
@@ -233,12 +241,6 @@ function ensureMap() {
   layers = L.layerGroup().addTo(map);
 }
 
-function hideMap() {
-  $('map-wrap').hidden = true;
-  clearInterval(positionTimer);
-  positionTimer = null;
-}
-
 const planeIcon = (heading) =>
   L.divIcon({
     className: 'plane-marker',
@@ -252,6 +254,8 @@ const airportIcon = (label) =>
 
 let fitted = false;
 
+let lastPos = null;
+
 async function updatePosition() {
   if (!current) return;
   const flightAtCall = current.flight;
@@ -262,12 +266,24 @@ async function updatePosition() {
     if (current.provider === 'adsb') {
       $('not-departed').hidden = false;
       $('not-departed').textContent = tr('noAdsb');
-      $('map-wrap').hidden = true;
     }
     return;
   }
-
   $('not-departed').hidden = true;
+  lastPos = pos;
+  drawMap(pos);
+  setFooter();
+}
+
+function showRouteMap() {
+  const { origin: o, destination: d } = current.flight;
+  if (o.lat == null || d.lat == null) return;
+  drawMap(lastPos && lastPos.flight === current.flight.number ? lastPos : null);
+}
+
+// Disegna aeroporti e rotta; se c'è la posizione, anche traccia e aereo.
+function drawMap(pos) {
+  if (pos) pos.flight = current.flight.number;
   const wasHidden = $('map-wrap').hidden;
   $('map-wrap').hidden = false;
   ensureMap();
@@ -278,22 +294,32 @@ async function updatePosition() {
 
   const { origin: o, destination: d } = current.flight;
   layers.clearLayers();
-  const here = [pos.lat, pos.lon];
+  const here = pos ? [pos.lat, pos.lon] : null;
   if (o.lat != null && d.lat != null) {
-    L.polyline([here, [d.lat, d.lon]], { color: '#0a84ff', weight: 2, opacity: 0.6, dashArray: '4 6' }).addTo(layers);
+    const ahead = here ? [here, [d.lat, d.lon]] : [[o.lat, o.lon], [d.lat, d.lon]];
+    L.polyline(ahead, { color: '#0a84ff', weight: 2, opacity: 0.6, dashArray: '4 6' }).addTo(layers);
     L.marker([o.lat, o.lon], { icon: airportIcon(o.iata || o.icao), interactive: false }).addTo(layers);
     L.marker([d.lat, d.lon], { icon: airportIcon(d.iata || d.icao), interactive: false }).addTo(layers);
   }
-  const trail = pos.trail && pos.trail.length > 1 ? pos.trail : o.lat != null ? [[o.lat, o.lon], here] : null;
-  if (trail) L.polyline(trail, { color: '#0a84ff', weight: 3.5, opacity: 0.95 }).addTo(layers);
 
   if (!fitted) {
-    const pts = [here];
+    const pts = here ? [here] : [];
     if (o.lat != null) pts.push([o.lat, o.lon]);
     if (d.lat != null) pts.push([d.lat, d.lon]);
-    map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [28, 52], paddingBottomRight: [52, 28], maxZoom: 8 });
-    fitted = true;
+    if (pts.length) {
+      map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [28, 52], paddingBottomRight: [52, 28], maxZoom: 8 });
+      fitted = true;
+    }
   }
+
+  if (!pos) {
+    $('m-alt').hidden = true;
+    $('m-spd').hidden = true;
+    return;
+  }
+
+  const trail = pos.trail && pos.trail.length > 1 ? pos.trail : o.lat != null ? [[o.lat, o.lon], here] : null;
+  if (trail) L.polyline(trail, { color: '#0a84ff', weight: 3.5, opacity: 0.95 }).addTo(layers);
 
   // Orienta l'aereo lungo la linea disegnata: l'ultimo tratto della traccia,
   // oppure la direzione verso l'arrivo. La rotta GPS va bene solo come ripiego.
@@ -309,7 +335,6 @@ async function updatePosition() {
   $('m-spd').textContent = pos.speedKts != null ? `${Math.round(pos.speedKts * 1.852)} km/h` : '';
   $('m-alt').hidden = !$('m-alt').textContent;
   $('m-spd').hidden = !$('m-spd').textContent;
-  setFooter();
 }
 
 // ---------- avvio ----------
