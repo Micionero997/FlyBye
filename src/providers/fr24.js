@@ -83,8 +83,11 @@ function pickFlight(rows, now = Date.now()) {
   // Volo partito ma non ancora atterrato (es. stato non ancora aggiornato).
   const airborne = flights.find((f) => f.times.realDeparture && !f.times.realArrival && arr(f) > now - 3600e3);
   if (airborne) return airborne;
+  // Prossimo volo: non ancora atterrato e con l'arrivo non già passato da più
+  // di un'ora (così un volo in ritardo senza nuova stima di partenza non viene
+  // scavalcato da quello del giorno dopo).
   const upcoming = flights
-    .filter((f) => dep(f) >= now - 3600e3 && !f.times.realArrival)
+    .filter((f) => (arr(f) || dep(f)) >= now - 3600e3 && !f.times.realArrival)
     .sort((a, b) => dep(a) - dep(b));
   if (upcoming.length) return upcoming[0];
   return flights.sort((a, b) => dep(b) - dep(a))[0];
