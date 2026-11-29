@@ -144,26 +144,72 @@ test('interfaccia in inglese e nomi locali delle città', () => {
   assert.strictEqual(localCity('Dublin'), 'Dublin');
 });
 
-test('ritardo in partenza: l\'arrivo slitta e la durata non cambia', () => {
+test('arrivo: quello della fonte, così com\'è (reale, poi stimato, poi previsto)', () => {
   const dep = Date.UTC(2026, 10, 29, 18, 50);
   const arr = Date.UTC(2026, 10, 29, 21, 50);
   const late = dep + 40 * 60e3;
-  // La fonte aggiorna solo la partenza e lascia l'arrivo previsto.
+  // Partenza in ritardo, nessuna stima di arrivo: resta l'arrivo previsto.
   const f = { times: { scheduledDeparture: dep, scheduledArrival: arr, estimatedDeparture: late } };
   const s = summarize(f, dep - 3600e3);
   assert.strictEqual(s.dep, late);
-  assert.strictEqual(s.arr, arr + 40 * 60e3);
+  assert.strictEqual(s.arr, arr);
   assert.strictEqual(fmtDuration(s.duration), '3 h');
-  assert.strictEqual(Math.round(s.arrDelay / 60e3), 40);
-  // Stima di arrivo vecchia (uguale all'orario previsto): viene ignorata.
-  const g = { times: { ...f.times, estimatedArrival: arr } };
-  assert.strictEqual(summarize(g, dep - 3600e3).arr, arr + 40 * 60e3);
-  // Stima di arrivo nuova e coerente: viene usata.
-  const h = { times: { ...f.times, estimatedArrival: arr + 30 * 60e3 } };
-  assert.strictEqual(summarize(h, dep - 3600e3).arr, arr + 30 * 60e3);
-  // Dopo il decollo vale la stima della fonte, anche se più corta.
-  const k = { live: true, times: { ...f.times, realDeparture: late, estimatedArrival: arr + 25 * 60e3 } };
-  assert.strictEqual(summarize(k, late + 60e3).arr, arr + 25 * 60e3);
+  // Stima di arrivo della fonte: usata senza correzioni.
+  const g = { times: { ...f.times, estimatedArrival: arr + 25 * 60e3 } };
+  assert.strictEqual(summarize(g, dep).arr, arr + 25 * 60e3);
+  assert.strictEqual(Math.round(summarize(g, dep).arrDelay / 60e3), 25);
+  // Anche se più corta del previsto (caso FR9611: stima 22:15Z).
+  const rd = Date.UTC(2026, 10, 29, 20, 25);
+  const k = { live: true, times: { scheduledDeparture: Date.UTC(2026, 10, 29, 19, 50), scheduledArrival: Date.UTC(2026, 10, 29, 22, 50), realDeparture: rd, estimatedArrival: Date.UTC(2026, 10, 29, 22, 15) } };
+  const sk = summarize(k, rd + 60e3);
+  assert.strictEqual(sk.arr, Date.UTC(2026, 10, 29, 22, 15));
+  assert.strictEqual(fmtDuration(sk.duration), '3 h');
+  // L'arrivo reale vince su tutto.
+  const r = { times: { ...k.times, realArrival: Date.UTC(2026, 10, 29, 22, 41) } };
+  assert.strictEqual(summarize(r, rd + 4 * 3600e3).arr, Date.UTC(2026, 10, 29, 22, 41));
+  assert.strictEqual(statusLabel(r, summarize(r, rd + 4 * 3600e3)).text, 'Atterrato');
+});
+
+test('stati: cancellato, dirottato, atterrato', () => {
+  const now = Date.UTC(2026, 10, 29, 12);
+  const base = { scheduledDeparture: now - 3600e3, scheduledArrival: now + 3600e3 };
+  const c = { statusType: 'canceled', times: base };
+  const sc = summarize(c, now);
+  assert.strictEqual(statusLabel(c, sc).text, 'Cancellato');
+  assert.strictEqual(sc.departed, false);
+  // Dirottato: partito, ma lo stato mostrato è "dirottato".
+  const d = { statusType: 'diverted', live: true, times: { ...base, realDeparture: now - 3500e3 } };
+  assert.strictEqual(statusLabel(d, summarize(d, now)).text, 'Dirottato');
+  const l = { statusType: 'landed', times: { ...base, realDeparture: now - 3500e3 } };
+  const sl = summarize(l, now);
+  assert.strictEqual(sl.landed, true);
+  assert.strictEqual(sl.progress, 1);
+  assert.strictEqual(sl.remaining, null);
+});
+
+test('in volo oltre l\'orario di arrivo stimato: il tempo che manca è zero, non negativo', () => {
+  const now = Date.UTC(2026, 10, 29, 23);
+  const f = { live: true, times: { scheduledDeparture: now - 4 * 3600e3, scheduledArrival: now - 3600e3, realDeparture: now - 4 * 3600e3, estimatedArrival: now - 10 * 60e3 } };
+  const s = summarize(f, now);
+  assert.strictEqual(s.remaining, 0);
+  assert.strictEqual(s.progress, 1);
+});
+
+test('fr24: volo in ritardo senza nuova stima non viene scavalcato da quello del giorno dopo', () => {
+  const now = Date.now() / 1000;
+  const f = fr24.pickFlight([
+    row('tomorrow', now + 86400 - 7200, now + 86400 + 3600),
+    row('today', now - 7200, now + 3600),
+  ], now * 1000);
+  assert.strictEqual(f.id, 'today');
+});
+
+test('fr24: volo notturno, arrivo il giorno dopo', () => {
+  const dep = Date.UTC(2026, 10, 29, 22, 30) / 1000;
+  const f = fr24.flightFrom(row('n', dep, dep + 9 * 3600));
+  const s = summarize(f, dep * 1000 - 3600e3);
+  assert.strictEqual(fmtDuration(s.duration), '9 h');
+  assert.ok(s.arr > s.dep);
 });
 
 test('fr24: posizione dal feed se il dettaglio non ha la traccia', async () => {

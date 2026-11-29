@@ -59,7 +59,7 @@ function createWindow() {
     maxWidth: WIDTH,
     maximizable: false,
     fullscreenable: false,
-    alwaysOnTop: true,
+    alwaysOnTop: false, // il primo piano si attiva dal pallino verde
     skipTaskbar: false,
     hasShadow: false, // l'ombra del sistema su Linux crea un alone rettangolare
     title: 'FlyBye',
@@ -75,9 +75,6 @@ function createWindow() {
     },
   });
 
-  // Livello "screen-saver" = sopra anche alle finestre a schermo intero.
-  win.setAlwaysOnTop(true, 'screen-saver');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'), {
     query: { opaque: OPAQUE ? '1' : '0', platform: process.platform },
   });
@@ -105,6 +102,9 @@ ipcMain.handle('flight:lookup', async (_e, code) => {
     const res = await lookupFlight(fetchJson, code, { useMock: USE_MOCK });
     const f = res.flight;
     debugLog(`ricerca ${code}: ${res.provider} id=${f.id} nominativo=${f.callsign} reg=${f.registration} hex=${f.hex} live=${f.live} stato=${f.statusType}`);
+    const iso = (v) => (v ? new Date(v).toISOString().slice(11, 16) + 'Z' : '-');
+    const tt = f.times || {};
+    debugLog(`orari ${code}: prev ${iso(tt.scheduledDeparture)}→${iso(tt.scheduledArrival)} reali ${iso(tt.realDeparture)}→${iso(tt.realArrival)} stimati ${iso(tt.estimatedDeparture)}→${iso(tt.estimatedArrival)}`);
     return { ok: true, ...res };
   } catch (err) {
     return { ok: false, error: err.message, code: err.code || null, vars: err.vars || null };
@@ -154,8 +154,14 @@ ipcMain.on('window:resize', (_e, height) => {
   win.setBounds({ x, y, width: WIDTH, height: h }, false);
 });
 
+// Primo piano a richiesta. Livello "screen-saver" = sopra anche alle finestre
+// a schermo intero; da attivo il widget resta visibile su tutte le aree di lavoro.
 ipcMain.on('window:pin', (_e, pinned) => {
-  if (win) win.setAlwaysOnTop(Boolean(pinned), 'screen-saver');
+  if (!win) return;
+  const on = Boolean(pinned);
+  if (on) win.setAlwaysOnTop(true, 'screen-saver');
+  else win.setAlwaysOnTop(false);
+  win.setVisibleOnAllWorkspaces(on, on ? { visibleOnFullScreen: true } : undefined);
 });
 ipcMain.on('window:minimize', () => win && win.minimize());
 ipcMain.on('window:close', () => app.quit());
@@ -177,7 +183,21 @@ ipcMain.on('notify', (_e, title, body) => {
   n.show();
 });
 
+// Una sola copia del widget: se lo si riapre dal menu, torna in vista quello già aperto.
+const primaryInstance = app.requestSingleInstanceLock();
+if (!primaryInstance) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+}
+
 app.whenReady().then(() => {
+  if (!primaryInstance) return;
   // Su Linux la trasparenza funziona solo se la finestra viene creata
   // dopo che il compositor è pronto: un piccolo ritardo evita lo sfondo nero.
   const delay = process.platform === 'linux' && !OPAQUE ? 300 : 0;

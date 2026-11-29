@@ -12,7 +12,7 @@ document.documentElement.lang = I18N.getLang();
 document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = tr(el.dataset.i18n); });
 document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = tr(el.dataset.i18nPlaceholder); });
 document.querySelectorAll('[data-i18n-label]').forEach((el) => { el.setAttribute('aria-label', tr(el.dataset.i18nLabel)); el.title = tr(el.dataset.i18nLabel); });
-for (const [id, key] of [['btn-close', 'close'], ['btn-min', 'minimize'], ['btn-pin', 'pinOn']]) {
+for (const [id, key] of [['btn-close', 'close'], ['btn-min', 'minimize'], ['btn-pin', 'pinOff']]) {
   $(id).title = tr(key);
   $(id).setAttribute('aria-label', tr(key));
 }
@@ -32,15 +32,19 @@ let map = null;
 let layers = null;
 
 // ---------- finestra ----------
-let pinned = true;
-$('btn-close').onclick = () => window.flybye.close();
-$('btn-min').onclick = () => window.flybye.minimize();
-$('btn-pin').onclick = () => {
-  pinned = !pinned;
+// "Sempre in primo piano" è spento di default; la scelta viene ricordata.
+let pinned = false;
+function setPinned(value, save) {
+  pinned = Boolean(value);
   window.flybye.pin(pinned);
   $('btn-pin').classList.toggle('on', pinned);
   $('btn-pin').title = tr(pinned ? 'pinOn' : 'pinOff');
-};
+  $('btn-pin').setAttribute('aria-label', $('btn-pin').title);
+  if (save) window.flybye.setState({ pinned });
+}
+$('btn-close').onclick = () => window.flybye.close();
+$('btn-min').onclick = () => window.flybye.minimize();
+$('btn-pin').onclick = () => setPinned(!pinned, true);
 
 const panel = $('panel');
 // Adatta l'altezza della finestra al contenuto, aspettando che il layout si
@@ -70,9 +74,12 @@ function showMessage(text, tone) {
   el.hidden = !text;
 }
 
+let searchSeq = 0;
+
 async function search(code) {
   code = String(code || '').trim();
   if (!code) return;
+  const seq = ++searchSeq;
   stopTimers();
   fitted = false;
   lastPos = null;
@@ -82,8 +89,11 @@ async function search(code) {
   // il caricamento si vede dal pulsante che pulsa.
   if ($('result').hidden) showMessage(tr('searching'));
   const res = await window.flybye.lookup(code);
+  // Se nel frattempo è partita un'altra ricerca, questa risposta è vecchia.
+  if (seq !== searchSeq) return;
   document.body.classList.remove('loading');
   if (!res.ok) {
+    current = null;
     $('result').hidden = true;
     showMessage(res.code ? tr(res.code, res.vars) : res.error, 'error');
     return;
@@ -97,12 +107,21 @@ async function search(code) {
 
 async function refreshLookup() {
   if (!current) return;
-  const res = await window.flybye.lookup(current.flight.number || $('code').value);
-  if (res.ok) {
-    if (current.flight.airborne && res.flight.id === current.flight.id) res.flight.airborne = true;
-    current = { provider: res.provider, flight: res.flight };
-    render();
+  const seq = searchSeq;
+  const before = current.flight;
+  const res = await window.flybye.lookup(before.number || $('code').value);
+  if (!res.ok || seq !== searchSeq || !current) return;
+  const same = res.flight.id === before.id && res.flight.number === before.number;
+  if (same && before.airborne) res.flight.airborne = true;
+  if (!same) {
+    // La fonte ora indica un altro volo con lo stesso codice (es. quello del
+    // giorno dopo): si riparte con mappa e traccia pulite.
+    track = [];
+    lastPos = null;
+    fitted = false;
   }
+  current = { provider: res.provider, flight: res.flight };
+  render();
 }
 
 function stopTimers() {
@@ -145,7 +164,7 @@ function render() {
   setChunks($('t-arr-local'), localLine(s.arr, d));
   setChunks($('t-arr-sub'), subline(s.arr, t.scheduledArrival, s.arrDelay));
   $('t-dur').textContent = fmtDuration(s.duration);
-  setChunks($('t-dur-sub'), s.remaining != null
+  setChunks($('t-dur-sub'), s.remaining
     ? aroundValue('remaining', fmtDuration(s.remaining))
     : s.durationEstimated ? [tr('estimated')] : []);
   $('t-dep').classList.toggle('late', s.depDelay > 15 * 60e3);
@@ -173,7 +192,6 @@ function render() {
 
 // ---------- notifiche di ritardo ----------
 let notified = {};
-window.flybye.getState().then((st) => { notified = (st && st.notified) || {}; });
 
 function checkDelay(flight, s) {
   const alert = delayAlert(flight, s, notified[(flight.id || `${flight.number}-${flight.times.scheduledDeparture || ''}`)]);
@@ -270,7 +288,7 @@ async function updatePosition() {
   if (!current) return;
   const flightAtCall = current.flight;
   const res = await window.flybye.position(current.provider, flightAtCall);
-  if (!current || current.flight.number !== flightAtCall.number) return;
+  if (!current || current.flight.number !== flightAtCall.number || current.flight.id !== flightAtCall.id) return;
   const pos = res.ok ? res.position : null;
   if (!pos) {
     const st = summarize(current.flight);
@@ -370,8 +388,13 @@ function drawMap(pos) {
 }
 
 // ---------- avvio ----------
+// Uno stato solo, letto una volta: così le notifiche già inviate sono note
+// prima che arrivi il primo volo.
 window.flybye.getState().then((state) => {
-  if (state && state.lastCode) {
+  state = state || {};
+  notified = state.notified || {};
+  setPinned(state.pinned === true, false);
+  if (state.lastCode) {
     $('code').value = state.lastCode;
     search(state.lastCode);
   } else {

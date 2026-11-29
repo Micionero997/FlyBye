@@ -43,23 +43,17 @@
     const schedDuration =
       t.scheduledDeparture && t.scheduledArrival ? t.scheduledArrival - t.scheduledDeparture : null;
 
-    // Arrivo: quello reale, poi la stima della fonte. Prima del decollo le fonti
-    // spesso lasciano l'arrivo previsto anche se la partenza slitta: in quel caso
-    // (stima mancante, o più vicina alla partenza della durata prevista) l'arrivo
-    // si sposta in avanti dello stesso ritardo della partenza.
-    let arr = t.realArrival || null;
-    if (!arr) {
-      const est = t.estimatedArrival || null;
-      const projected = dep && schedDuration ? dep + schedDuration : null;
-      const staleEstimate =
-        est && projected && !t.realDeparture && est < projected - 10 * 60e3;
-      arr = (staleEstimate ? projected : est) || projected || t.scheduledArrival || null;
-    }
+    // Arrivo: esattamente quello della fonte, senza ricalcoli: reale, poi
+    // stimato, poi previsto.
+    const arr = t.realArrival || t.estimatedArrival || t.scheduledArrival || null;
 
     let duration = null;
     let durationEstimated = false;
-    if (dep && arr && arr > dep) duration = arr - dep;
-    else if (schedDuration) duration = schedDuration;
+    // La durata mostrata è quella prevista dalla compagnia (da gate a gate):
+    // non cambia con i ritardi. Gli orari reali e stimati spostano solo gli
+    // orari di partenza e arrivo e il tempo che manca.
+    if (schedDuration) duration = schedDuration;
+    else if (dep && arr && arr > dep) duration = arr - dep;
     else if (flight.estimatedDurationMs) {
       duration = flight.estimatedDurationMs;
       durationEstimated = true;
@@ -86,10 +80,12 @@
 
   function statusLabel(flight, s) {
     if (s.canceled) return { text: t_('sCanceled'), tone: 'red' };
+    // Un volo dirottato è anche partito (e magari atterrato altrove): lo stato
+    // "dirottato" va mostrato prima degli altri.
+    if (flight.statusType === 'diverted') return { text: t_('sDiverted'), tone: 'red' };
     if (s.landed) return { text: t_('sLanded'), tone: 'blue' };
     if (s.departed) return { text: t_('sInFlight'), tone: 'green' };
     if (s.onGround) return { text: t_('sOnGround'), tone: s.depDelay > 15 * 60e3 ? 'orange' : 'blue' };
-    if (flight.statusType === 'diverted') return { text: t_('sDiverted'), tone: 'red' };
     if (s.depDelay > 15 * 60e3) return { text: t_('sDelayed'), tone: 'orange' };
     if (s.dep) return { text: t_('sScheduled'), tone: 'gray' };
     return { text: t_('sRoute'), tone: 'gray' };

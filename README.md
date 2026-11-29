@@ -1,10 +1,10 @@
 # FlyBye
 
-Widget da scrivania, sempre in primo piano e trascinabile, per seguire un volo:
+Widget da scrivania, trascinabile, per seguire un volo:
 scrivi il codice (es. `AZ610`, `FR1234`, `U2 3842`) e vedi
 
 - aeroporto di **partenza** e di **arrivo**
-- **orario di partenza** e **di arrivo** (nel fuso orario del tuo PC, con sotto in blu l'ora locale dell'aeroporto e l'orario previsto se c'è ritardo)
+- **orario di partenza** e **di arrivo** così come li dà la fonte, senza ricalcoli (nel fuso orario del tuo PC, con sotto in blu l'ora locale dell'aeroporto e l'orario previsto se c'è ritardo)
 - **durata** del volo e, quando è in aria, quanto manca
 - una **notifica sul desktop** se il volo accumula ritardo (dai 15 minuti in su, poi ogni 15 minuti in più) o viene cancellato
 - una **mappa** con la rotta e, appena l'aereo decolla, con la posizione in tempo reale, la traccia percorsa, quota e velocità
@@ -19,8 +19,8 @@ Interfaccia in stile Apple "Liquid Glass" (pannello pieno e ben leggibile, angol
 
 Due pacchetti, entrambi per Linux x86_64:
 
-- **`.deb`** (Ubuntu, Debian, Mint, Pop!_OS): `sudo apt install ./FlyBye-0.1.10-amd64.deb`, poi cerca *FlyBye* tra le applicazioni.
-- **`.AppImage`** (qualsiasi distribuzione): `chmod +x FlyBye-0.1.10-x86_64.AppImage && ./FlyBye-0.1.10-x86_64.AppImage --no-sandbox`
+- **`.deb`** (Ubuntu, Debian, Mint, Pop!_OS): `sudo apt install ./FlyBye-0.1.13-amd64.deb`, poi cerca *FlyBye* tra le applicazioni.
+- **`.AppImage`** (qualsiasi distribuzione): `chmod +x FlyBye-0.1.13-x86_64.AppImage && ./FlyBye-0.1.13-x86_64.AppImage --no-sandbox`
 
 I pacchetti si scaricano dalla pagina *Releases* del repository, oppure dagli artifact dell'azione
 *Build Linux* su GitHub, oppure si compilano da soli con `npm run dist` (finiscono in `dist/`).
@@ -49,7 +49,7 @@ npm run demo
 
 - Scrivi il codice volo e premi **Invio**.
 - Trascina il widget prendendolo dalla barra in alto (dove c'è scritto *FlyBye*). La posizione viene ricordata.
-- Pallini in alto a sinistra: rosso chiude, giallo riduce a icona, verde attiva/disattiva il *sempre in primo piano*.
+- Pallini in alto a sinistra: rosso chiude, giallo riduce a icona, verde attiva/disattiva il *sempre in primo piano* (spento all'inizio; la scelta viene ricordata).
 - All'avvio riapre l'ultimo volo cercato. I dati si aggiornano da soli (stato ogni minuto, posizione ogni 15 secondi).
 
 ### Creare i pacchetti
@@ -98,6 +98,6 @@ Gli endpoint di Flightradar24 non sono un'API ufficiale e possono cambiare: l'ap
 npm test         # test delle fonti dati e dei calcoli
 ```
 
-- `src/main.js`: finestra Electron (senza bordi, trasparente, sempre in primo piano) e richieste di rete
+- `src/main.js`: finestra Electron (senza bordi, primo piano a richiesta, una sola copia aperta) e richieste di rete
 - `src/providers/`: fonti dati (`fr24.js`, `adsb.js`, `mock.js` per la demo)
 - `src/renderer/`: interfaccia (HTML, CSS Liquid Glass, mappa)
