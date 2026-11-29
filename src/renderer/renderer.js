@@ -28,7 +28,7 @@ $('btn-pin').onclick = () => {
 };
 
 const panel = $('panel');
-new ResizeObserver(() => window.flybye.resize(panel.offsetHeight + 24)).observe(panel);
+new ResizeObserver(() => window.flybye.resize(panel.offsetHeight)).observe(panel);
 
 // ---------- ricerca ----------
 $('search').addEventListener('submit', (e) => {

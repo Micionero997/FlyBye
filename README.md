@@ -8,7 +8,7 @@ scrivi il codice (es. `AZ610`, `FR1234`, `U2 3842`) e vedi
 - **durata** del volo e, quando è in aria, quanto manca
 - appena l'aereo decolla, una **mappa** con la posizione in tempo reale, la traccia percorsa, quota e velocità
 
-Interfaccia in stile Apple "Liquid Glass", con tema chiaro/scuro automatico.
+Interfaccia in stile Apple "Liquid Glass" (pannello pieno e ben leggibile, angoli arrotondati), con tema chiaro/scuro automatico.
 
 | Chiaro | Scuro |
 | --- | --- |
@@ -70,17 +70,14 @@ per le app Electron scaricate con npm. Avvialo così:
 npm start -- --no-sandbox
 ```
 
-### Se lo sfondo appare nero
+### Se gli angoli appaiono neri
 
-La trasparenza su Linux richiede un compositor (GNOME e KDE lo hanno già). Se lo sfondo del widget
-appare nero o non trasparente, avvialo in modalità opaca:
+Gli angoli arrotondati usano una finestra trasparente, che su Linux richiede un compositor (GNOME e KDE lo hanno già).
+Se gli angoli appaiono neri, avvialo con una finestra rettangolare:
 
 ```bash
 npm start -- --opaque
 ```
-
-Su Linux il sistema non sfoca le finestre dietro al widget: il vetro è semi-trasparente e colorato.
-Su macOS viene usato il vero effetto vetro del sistema (vibrancy), su Windows l'effetto acrilico.
 
 ## Da dove arrivano i dati
 
