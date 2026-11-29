@@ -1,0 +1,236 @@
+'use strict';
+
+const { fmtTime, fmtDay, fmtDuration, summarize, statusLabel } = window.FlyFormat;
+const $ = (id) => document.getElementById(id);
+
+const params = new URLSearchParams(location.search);
+if (params.get('opaque') === '1') document.body.classList.add('opaque');
+document.body.classList.add(`platform-${params.get('platform') || 'linux'}`);
+
+const LOOKUP_EVERY = 60e3;
+const POSITION_EVERY = 15e3;
+
+let current = null; // { provider, flight }
+let lookupTimer = null;
+let positionTimer = null;
+let map = null;
+let layers = null;
+
+// ---------- finestra ----------
+let pinned = true;
+$('btn-close').onclick = () => window.flybye.close();
+$('btn-min').onclick = () => window.flybye.minimize();
+$('btn-pin').onclick = () => {
+  pinned = !pinned;
+  window.flybye.pin(pinned);
+  $('btn-pin').classList.toggle('on', pinned);
+  $('btn-pin').title = `Sempre in primo piano: ${pinned ? 'attivo' : 'disattivato'}`;
+};
+
+const panel = $('panel');
+new ResizeObserver(() => window.flybye.resize(panel.offsetHeight)).observe(panel);
+
+// ---------- ricerca ----------
+$('search').addEventListener('submit', (e) => {
+  e.preventDefault();
+  search($('code').value);
+});
+
+function showMessage(text, tone) {
+  const el = $('message');
+  el.textContent = text || '';
+  el.className = `message ${tone || ''}`;
+  el.hidden = !text;
+}
+
+async function search(code) {
+  code = String(code || '').trim();
+  if (!code) return;
+  stopTimers();
+  fitted = false;
+  document.body.classList.add('loading');
+  showMessage('Cerco il volo…');
+  const res = await window.flybye.lookup(code);
+  document.body.classList.remove('loading');
+  if (!res.ok) {
+    $('result').hidden = true;
+    showMessage(res.error, 'error');
+    return;
+  }
+  showMessage('');
+  current = { provider: res.provider, flight: res.flight };
+  window.flybye.setState({ lastCode: code });
+  render();
+  lookupTimer = setInterval(refreshLookup, LOOKUP_EVERY);
+}
+
+async function refreshLookup() {
+  if (!current) return;
+  const res = await window.flybye.lookup(current.flight.number || $('code').value);
+  if (res.ok) {
+    current = { provider: res.provider, flight: res.flight };
+    render();
+  }
+}
+
+function stopTimers() {
+  clearInterval(lookupTimer);
+  clearInterval(positionTimer);
+  lookupTimer = positionTimer = null;
+}
+
+// ---------- rendering ----------
+function render() {
+  const { flight } = current;
+  const s = summarize(flight);
+  const st = statusLabel(flight, s);
+  const o = flight.origin;
+  const d = flight.destination;
+
+  $('result').hidden = false;
+  $('f-number').textContent = flight.number || flight.callsign || '';
+  $('f-airline').textContent = [flight.airline, flight.aircraft].filter(Boolean).join(' · ');
+  $('f-status').textContent = st.text;
+  $('f-status').className = `chip tone-${st.tone}`;
+
+  $('o-code').textContent = o.iata || o.icao;
+  $('o-city').textContent = o.city || o.name;
+  $('o-city').title = o.name;
+  $('d-code').textContent = d.iata || d.icao;
+  $('d-city').textContent = d.city || d.name;
+  $('d-city').title = d.name;
+
+  $('progress').style.width = `${Math.round(s.progress * 100)}%`;
+  $('track-plane').style.left = `${s.progress * 100}%`;
+
+  const t = flight.times;
+  $('t-dep').textContent = fmtTime(s.dep, o.timezone);
+  $('t-dep-sub').textContent = subline(s.dep, t.scheduledDeparture, s.depDelay, o.timezone);
+  $('t-arr').textContent = fmtTime(s.arr, d.timezone);
+  $('t-arr-sub').textContent = subline(s.arr, t.scheduledArrival, s.arrDelay, d.timezone);
+  $('t-dur').textContent = fmtDuration(s.duration);
+  $('t-dur-sub').textContent = s.remaining != null
+    ? `mancano ${fmtDuration(s.remaining)}`
+    : s.durationEstimated ? 'stimata' : '';
+  $('t-dep').classList.toggle('late', s.depDelay > 15 * 60e3);
+  $('t-arr').classList.toggle('late', s.arrDelay > 15 * 60e3);
+
+  // La fonte di riserva non sa se il volo è partito: lo deduciamo dalla posizione.
+  const canHaveMap = s.departed || current.provider === 'adsb' || current.provider === 'mock';
+  $('not-departed').hidden = s.departed || s.landed || s.canceled || current.provider === 'adsb';
+  if (canHaveMap && !positionTimer) {
+    updatePosition();
+    positionTimer = setInterval(updatePosition, POSITION_EVERY);
+  } else if (!canHaveMap) {
+    hideMap();
+  }
+
+  setFooter();
+}
+
+function subline(best, scheduled, delay, tz, extra) {
+  const parts = [];
+  if (best) parts.push(fmtDay(best, tz));
+  if (scheduled && Math.abs(delay) >= 5 * 60e3) parts.push(`prev. ${fmtTime(scheduled, tz)}`);
+  if (extra) parts.push(extra);
+  return parts.join(' · ');
+}
+
+function setFooter(extra) {
+  const time = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(Date.now());
+  $('footer').textContent = `Dati: ${current.flight.source} · aggiornato alle ${time}${extra ? ' · ' + extra : ''}`;
+}
+
+// ---------- mappa ----------
+function ensureMap() {
+  if (map) return;
+  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  map = L.map('map', { zoomControl: false, attributionControl: true, worldCopyJump: true });
+  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`, {
+    subdomains: 'abcd',
+    maxZoom: 18,
+    attribution: '© OpenStreetMap © CARTO',
+  }).addTo(map);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  layers = L.layerGroup().addTo(map);
+}
+
+function hideMap() {
+  $('map-wrap').hidden = true;
+  clearInterval(positionTimer);
+  positionTimer = null;
+}
+
+const planeIcon = (heading) =>
+  L.divIcon({
+    className: 'plane-marker',
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    html: `<div style="transform: rotate(${heading || 0}deg)"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div>`,
+  });
+
+const airportIcon = (label) =>
+  L.divIcon({ className: 'ap-marker', iconSize: [44, 22], iconAnchor: [22, 11], html: `<span>${label}</span>` });
+
+let fitted = false;
+
+async function updatePosition() {
+  if (!current) return;
+  const flightAtCall = current.flight;
+  const res = await window.flybye.position(current.provider, flightAtCall);
+  if (!current || current.flight.number !== flightAtCall.number) return;
+  const pos = res.ok ? res.position : null;
+  if (!pos) {
+    if (current.provider === 'adsb') {
+      $('not-departed').hidden = false;
+      $('not-departed').textContent = 'Nessun segnale ADS-B: il volo non è ancora partito o è fuori copertura.';
+      $('map-wrap').hidden = true;
+    }
+    return;
+  }
+
+  $('not-departed').hidden = true;
+  const wasHidden = $('map-wrap').hidden;
+  $('map-wrap').hidden = false;
+  ensureMap();
+  if (wasHidden) {
+    map.invalidateSize();
+    fitted = false;
+  }
+
+  const { origin: o, destination: d } = current.flight;
+  layers.clearLayers();
+  const here = [pos.lat, pos.lon];
+  if (o.lat != null && d.lat != null) {
+    L.polyline([here, [d.lat, d.lon]], { color: '#0a84ff', weight: 2, opacity: 0.6, dashArray: '4 6' }).addTo(layers);
+    L.marker([o.lat, o.lon], { icon: airportIcon(o.iata || o.icao), interactive: false }).addTo(layers);
+    L.marker([d.lat, d.lon], { icon: airportIcon(d.iata || d.icao), interactive: false }).addTo(layers);
+  }
+  const trail = pos.trail && pos.trail.length > 1 ? pos.trail : o.lat != null ? [[o.lat, o.lon], here] : null;
+  if (trail) L.polyline(trail, { color: '#0a84ff', weight: 3.5, opacity: 0.95 }).addTo(layers);
+  L.marker(here, { icon: planeIcon(pos.heading), zIndexOffset: 1000 }).addTo(layers);
+
+  if (!fitted) {
+    const pts = [here];
+    if (o.lat != null) pts.push([o.lat, o.lon]);
+    if (d.lat != null) pts.push([d.lat, d.lon]);
+    map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [28, 52], paddingBottomRight: [52, 28], maxZoom: 8 });
+    fitted = true;
+  }
+
+  $('m-alt').textContent = pos.altitudeFt != null ? `${Math.round(pos.altitudeFt * 0.3048).toLocaleString('it-IT')} m` : '';
+  $('m-spd').textContent = pos.speedKts != null ? `${Math.round(pos.speedKts * 1.852)} km/h` : '';
+  $('m-alt').hidden = !$('m-alt').textContent;
+  $('m-spd').hidden = !$('m-spd').textContent;
+  setFooter();
+}
+
+// ---------- avvio ----------
+window.flybye.getState().then((state) => {
+  if (state && state.lastCode) {
+    $('code').value = state.lastCode;
+    search(state.lastCode);
+  } else {
+    $('code').focus();
+  }
+});
