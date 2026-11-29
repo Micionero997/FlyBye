@@ -27,7 +27,8 @@
     "files": [
       "src/**/*",
       "node_modules/leaflet/dist/**/*",
-      "package.json"
+      "package.json",
+      "build/icon.png"
     ],
     "linux": {
       "category": "Utility",

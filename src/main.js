@@ -61,6 +61,7 @@ function createWindow() {
     skipTaskbar: false,
     hasShadow: false, // l'ombra del sistema su Linux crea un alone rettangolare
     title: 'FlyBye',
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
     // Su macOS usa il vero effetto vetro del sistema.
     ...(process.platform === 'darwin' ? { vibrancy: 'hud', visualEffectState: 'active' } : {}),
     ...(process.platform === 'win32' ? { backgroundMaterial: 'acrylic' } : {}),
