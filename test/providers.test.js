@@ -125,3 +125,21 @@ test('orari nel fuso dell\'aeroporto, durata in UTC', () => {
   const s = summarize({ times: { scheduledDeparture: dep, scheduledArrival: arr } }, dep - 3600e3);
   assert.strictEqual(fmtDuration(s.duration), '3 h');
 });
+
+test('interfaccia in inglese e nomi locali delle città', () => {
+  const I18N = require('../src/renderer/i18n');
+  const { localCity } = require('../src/renderer/cities');
+  const { statusLabel } = require('../src/renderer/format');
+  try {
+    I18N.setLanguage('en-US');
+    assert.strictEqual(I18N.t('remaining', { d: '1 h' }), '1 h left');
+    assert.strictEqual(statusLabel({}, { departed: true }).text, 'In flight');
+    I18N.setLanguage('it-IT');
+    assert.strictEqual(statusLabel({}, { departed: true }).text, 'In volo');
+  } finally {
+    I18N.setLanguage('it-IT');
+  }
+  assert.strictEqual(localCity('Rome'), 'Roma');
+  assert.strictEqual(localCity('Munich'), 'München');
+  assert.strictEqual(localCity('Dublin'), 'Dublin');
+});

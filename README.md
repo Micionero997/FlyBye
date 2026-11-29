@@ -9,7 +9,7 @@ scrivi il codice (es. `AZ610`, `FR1234`, `U2 3842`) e vedi
 - una **notifica sul desktop** se il volo accumula ritardo (dai 15 minuti in su, poi ogni 15 minuti in più) o viene cancellato
 - appena l'aereo decolla, una **mappa** con la posizione in tempo reale, la traccia percorsa, quota e velocità
 
-Interfaccia in stile Apple "Liquid Glass" (pannello pieno e ben leggibile, angoli arrotondati), con tema chiaro/scuro automatico.
+Interfaccia in stile Apple "Liquid Glass" (pannello pieno e ben leggibile, angoli arrotondati), con tema chiaro/scuro automatico. L'interfaccia è in italiano o in inglese secondo la lingua del sistema, e i nomi delle città sono nella lingua del posto (Roma, München, Lisboa).
 
 | Chiaro | Scuro |
 | --- | --- |
@@ -19,8 +19,8 @@ Interfaccia in stile Apple "Liquid Glass" (pannello pieno e ben leggibile, angol
 
 Due pacchetti, entrambi per Linux x86_64:
 
-- **`.deb`** (Ubuntu, Debian, Mint, Pop!_OS): `sudo apt install ./FlyBye-0.1.5-amd64.deb`, poi cerca *FlyBye* tra le applicazioni.
-- **`.AppImage`** (qualsiasi distribuzione): `chmod +x FlyBye-0.1.5-x86_64.AppImage && ./FlyBye-0.1.5-x86_64.AppImage --no-sandbox`
+- **`.deb`** (Ubuntu, Debian, Mint, Pop!_OS): `sudo apt install ./FlyBye-0.1.6-amd64.deb`, poi cerca *FlyBye* tra le applicazioni.
+- **`.AppImage`** (qualsiasi distribuzione): `chmod +x FlyBye-0.1.6-x86_64.AppImage && ./FlyBye-0.1.6-x86_64.AppImage --no-sandbox`
 
 I pacchetti si scaricano dalla pagina *Releases* del repository, oppure dagli artifact dell'azione
 *Build Linux* su GitHub, oppure si compilano da soli con `npm run dist` (finiscono in `dist/`).

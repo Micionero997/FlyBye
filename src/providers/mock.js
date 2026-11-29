@@ -4,11 +4,11 @@
 // Il volo è partito da Roma 50 minuti fa e sta andando a Londra.
 
 const FCO = {
-  name: 'Roma Fiumicino', city: 'Roma', country: 'Italy', iata: 'FCO', icao: 'LIRF',
+  name: 'Roma Fiumicino', city: 'Rome', country: 'Italy', iata: 'FCO', icao: 'LIRF',
   lat: 41.8003, lon: 12.2389, timezone: 'Europe/Rome', terminal: '1', gate: 'B14',
 };
 const LHR = {
-  name: 'London Heathrow', city: 'Londra', country: 'United Kingdom', iata: 'LHR', icao: 'EGLL',
+  name: 'London Heathrow', city: 'London', country: 'United Kingdom', iata: 'LHR', icao: 'EGLL',
   lat: 51.47, lon: -0.4543, timezone: 'Europe/London', terminal: '2', gate: null,
 };
 

@@ -7,10 +7,18 @@ const { normalizeCode, fixTimezones } = require('./util');
 
 const PROVIDERS = { fr24, adsb, mock };
 
+// Errore con un codice, così l'interfaccia lo mostra nella lingua giusta.
+function coded(code, message, vars) {
+  const err = new Error(message);
+  err.code = code;
+  err.vars = vars || null;
+  return err;
+}
+
 // Cerca il volo: prima Flightradar24, poi la fonte aperta di riserva.
 async function lookupFlight(fetchJson, rawCode, { useMock = false } = {}) {
   const code = normalizeCode(rawCode);
-  if (!code) throw new Error('Inserisci un codice volo, ad esempio AZ610.');
+  if (!code) throw coded('eEmpty', 'Inserisci un codice volo, ad esempio AZ610.');
   if (useMock) return { provider: 'mock', flight: fixTimezones(await mock.lookup(null, code)) };
 
   const errors = [];
@@ -23,9 +31,9 @@ async function lookupFlight(fetchJson, rawCode, { useMock = false } = {}) {
     }
   }
   if (errors.length === 2) {
-    throw new Error('Nessuna fonte dati raggiungibile. Controlla la connessione.');
+    throw coded('eUnreachable', 'Nessuna fonte dati raggiungibile. Controlla la connessione.');
   }
-  throw new Error(`Volo ${code} non trovato.`);
+  throw coded('eNotFound', `Volo ${code} non trovato.`, { code });
 }
 
 async function flightPosition(fetchJson, provider, flight) {
