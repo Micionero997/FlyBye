@@ -1,6 +1,6 @@
 'use strict';
 
-const { fmtTime, fmtDay, fmtDuration, summarize, statusLabel } = window.FlyFormat;
+const { fmtTime, fmtDay, fmtDuration, summarize, statusLabel, delayAlert } = window.FlyFormat;
 const $ = (id) => document.getElementById(id);
 
 const params = new URLSearchParams(location.search);
@@ -84,6 +84,7 @@ function render() {
   const { flight } = current;
   const s = summarize(flight);
   const st = statusLabel(flight, s);
+  checkDelay(flight, s);
   const o = flight.origin;
   const d = flight.destination;
 
@@ -126,6 +127,21 @@ function render() {
   }
 
   setFooter();
+}
+
+// ---------- notifiche di ritardo ----------
+let notified = {};
+window.flybye.getState().then((st) => { notified = (st && st.notified) || {}; });
+
+function checkDelay(flight, s) {
+  const alert = delayAlert(flight, s, notified[(flight.id || `${flight.number}-${flight.times.scheduledDeparture || ''}`)]);
+  if (!alert) return;
+  notified[alert.key] = alert.level;
+  // Tiene solo gli ultimi 20 voli per non far crescere il file all'infinito.
+  const keys = Object.keys(notified);
+  if (keys.length > 20) keys.slice(0, keys.length - 20).forEach((k) => delete notified[k]);
+  window.flybye.setState({ notified });
+  window.flybye.notify(alert.title, alert.body);
 }
 
 function subline(best, scheduled, delay, tz, extra) {

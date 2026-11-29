@@ -27,8 +27,8 @@ async function lookup(code) {
     origin: FCO,
     destination: LHR,
     times: {
-      scheduledDeparture: start - 10 * 60e3,
-      scheduledArrival: start - 10 * 60e3 + DURATION,
+      scheduledDeparture: start - 25 * 60e3,
+      scheduledArrival: start - 25 * 60e3 + DURATION,
       realDeparture: start,
       realArrival: null,
       estimatedDeparture: null,

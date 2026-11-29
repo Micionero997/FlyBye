@@ -11,4 +11,5 @@ contextBridge.exposeInMainWorld('flybye', {
   pin: (pinned) => ipcRenderer.send('window:pin', pinned),
   minimize: () => ipcRenderer.send('window:minimize'),
   close: () => ipcRenderer.send('window:close'),
+  notify: (title, body) => ipcRenderer.send('notify', title, body),
 });
