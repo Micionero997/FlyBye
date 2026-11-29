@@ -102,15 +102,38 @@ async function fetchJson(url, headers = {}) {
 
 ipcMain.handle('flight:lookup', async (_e, code) => {
   try {
-    return { ok: true, ...(await lookupFlight(fetchJson, code, { useMock: USE_MOCK })) };
+    const res = await lookupFlight(fetchJson, code, { useMock: USE_MOCK });
+    const f = res.flight;
+    debugLog(`ricerca ${code}: ${res.provider} id=${f.id} nominativo=${f.callsign} reg=${f.registration} hex=${f.hex} live=${f.live} stato=${f.statusType}`);
+    return { ok: true, ...res };
   } catch (err) {
     return { ok: false, error: err.message, code: err.code || null, vars: err.vars || null };
   }
 });
 
+// Registro diagnostico in ~/.config/flybye/flybye.log (ultime ~300 righe).
+function debugLog(line) {
+  try {
+    const file = path.join(app.getPath('userData'), 'flybye.log');
+    const stamp = new Date().toISOString();
+    let lines = [];
+    try {
+      lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
+    } catch {
+      /* file nuovo */
+    }
+    lines.push(`${stamp} ${line}`);
+    fs.writeFileSync(file, lines.slice(-300).join('\n') + '\n');
+  } catch {
+    /* non critico */
+  }
+}
+
 ipcMain.handle('flight:position', async (_e, provider, flight) => {
   try {
-    return { ok: true, position: await flightPosition(fetchJson, provider, flight) };
+    const position = await flightPosition(fetchJson, provider, flight, debugLog);
+    debugLog(`posizione ${flight && flight.number} (${provider}, id ${flight && flight.id}, nominativo ${flight && flight.callsign}): ${position ? `${position.lat},${position.lon}` : 'nessuna'}`);
+    return { ok: true, position };
   } catch (err) {
     return { ok: false, error: err.message };
   }

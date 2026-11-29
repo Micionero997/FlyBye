@@ -165,3 +165,27 @@ test('ritardo in partenza: l\'arrivo slitta e la durata non cambia', () => {
   const k = { live: true, times: { ...f.times, realDeparture: late, estimatedArrival: arr + 25 * 60e3 } };
   assert.strictEqual(summarize(k, late + 60e3).arr, arr + 25 * 60e3);
 });
+
+test('fr24: posizione dal feed se il dettaglio non ha la traccia', async () => {
+  const fetchJson = async (url) => {
+    if (url.includes('clickhandler')) return { trail: [] };
+    if (url.includes('feed.js')) {
+      assert.match(url, /flight=FR9611/);
+      return { full_count: 1, version: 4, '3a1b2c': ['4CA123', 50.1, -2.5, 120, 37000, 450, '1234', 'T', 'B38M', 'EI-IHA', 1764446000, 'DUB', 'FCO', 'FR9611', 0, 0, 'RYR96CK'] };
+    }
+    throw new Error('url inattesa ' + url);
+  };
+  const pos = await fr24.position(fetchJson, { id: '3a1b2c', number: 'FR9611', callsign: 'RYR96CK' });
+  assert.deepStrictEqual([pos.lat, pos.lon, pos.heading, pos.altitudeFt], [50.1, -2.5, 120, 37000]);
+});
+
+test('adsb: cerca anche per immatricolazione se il nominativo non trova nulla', async () => {
+  const seen = [];
+  const fetchJson = async (url) => {
+    seen.push(url);
+    return url.includes('/reg/') ? { ac: [{ lat: 48, lon: 3, track: 140 }] } : { ac: [] };
+  };
+  const pos = await adsb.position(fetchJson, { callsign: 'RYR9611', registration: 'EI-IHA' });
+  assert.strictEqual(pos.lat, 48);
+  assert.ok(seen[0].includes('/callsign/RYR9611') && seen[1].includes('/reg/EI-IHA'));
+});

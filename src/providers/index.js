@@ -36,17 +36,17 @@ async function lookupFlight(fetchJson, rawCode, { useMock = false } = {}) {
   throw coded('eNotFound', `Volo ${code} non trovato.`, { code });
 }
 
-async function flightPosition(fetchJson, provider, flight) {
+async function flightPosition(fetchJson, provider, flight, log = () => {}) {
   const p = PROVIDERS[provider];
   if (!p) return null;
-  try {
-    const pos = await p.position(fetchJson, flight);
-    if (pos || provider !== 'fr24') return pos;
-  } catch (err) {
-    if (provider !== 'fr24') throw err;
-  }
+  if (provider === 'mock') return p.position(fetchJson, flight);
+  const pos = await p.position(fetchJson, flight, log).catch((err) => {
+    log(`${provider}: ${err.message}`);
+    return null;
+  });
+  if (pos || provider === 'adsb') return pos;
   // Se Flightradar24 non dà la posizione, prova con i dati ADS-B aperti.
-  return adsb.position(fetchJson, flight).catch(() => null);
+  return adsb.position(fetchJson, flight, log).catch(() => null);
 }
 
 module.exports = { lookupFlight, flightPosition };

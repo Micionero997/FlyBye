@@ -263,13 +263,18 @@ async function updatePosition() {
   if (!current || current.flight.number !== flightAtCall.number) return;
   const pos = res.ok ? res.position : null;
   if (!pos) {
+    const st = summarize(current.flight);
     if (current.provider === 'adsb') {
       $('not-departed').hidden = false;
       $('not-departed').textContent = tr('noAdsb');
+    } else if (st.departed) {
+      $('not-departed').hidden = false;
+      $('not-departed').textContent = tr('noPosition');
     }
     return;
   }
   $('not-departed').hidden = true;
+  $('not-departed').textContent = tr('mapSoon');
   lastPos = pos;
   drawMap(pos);
   setFooter();
