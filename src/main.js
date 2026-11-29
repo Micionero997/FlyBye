@@ -104,7 +104,7 @@ ipcMain.handle('flight:lookup', async (_e, code) => {
   try {
     return { ok: true, ...(await lookupFlight(fetchJson, code, { useMock: USE_MOCK })) };
   } catch (err) {
-    return { ok: false, error: err.message };
+    return { ok: false, error: err.message, code: err.code || null, vars: err.vars || null };
   }
 });
 

@@ -1,7 +1,22 @@
 'use strict';
 
+const I18N = window.FlyI18n;
+I18N.setLanguage(navigator.language);
+const tr = I18N.t;
+const { localCity } = window.FlyCities;
 const { fmtTime, fmtDay, fmtDuration, summarize, statusLabel, delayAlert } = window.FlyFormat;
 const $ = (id) => document.getElementById(id);
+
+// Testi fissi della pagina nella lingua del sistema.
+document.documentElement.lang = I18N.getLang();
+document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = tr(el.dataset.i18n); });
+document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = tr(el.dataset.i18nPlaceholder); });
+document.querySelectorAll('[data-i18n-label]').forEach((el) => { el.setAttribute('aria-label', tr(el.dataset.i18nLabel)); el.title = tr(el.dataset.i18nLabel); });
+for (const [id, key] of [['btn-close', 'close'], ['btn-min', 'minimize'], ['btn-pin', 'pinOn']]) {
+  $(id).title = tr(key);
+  $(id).setAttribute('aria-label', tr(key));
+}
+$('not-departed').textContent = tr('mapSoon');
 
 const params = new URLSearchParams(location.search);
 if (params.get('opaque') === '1') document.body.classList.add('opaque');
@@ -24,7 +39,7 @@ $('btn-pin').onclick = () => {
   pinned = !pinned;
   window.flybye.pin(pinned);
   $('btn-pin').classList.toggle('on', pinned);
-  $('btn-pin').title = `Sempre in primo piano: ${pinned ? 'attivo' : 'disattivato'}`;
+  $('btn-pin').title = tr(pinned ? 'pinOn' : 'pinOff');
 };
 
 const panel = $('panel');
@@ -63,12 +78,12 @@ async function search(code) {
   document.body.classList.add('loading');
   // Se c'è già un volo a schermo lo lasciamo lì finché arriva il nuovo:
   // il caricamento si vede dal pulsante che pulsa.
-  if ($('result').hidden) showMessage('Cerco il volo…');
+  if ($('result').hidden) showMessage(tr('searching'));
   const res = await window.flybye.lookup(code);
   document.body.classList.remove('loading');
   if (!res.ok) {
     $('result').hidden = true;
-    showMessage(res.error, 'error');
+    showMessage(res.code ? tr(res.code, res.vars) : res.error, 'error');
     return;
   }
   showMessage('');
@@ -109,24 +124,27 @@ function render() {
   $('f-status').className = `chip tone-${st.tone}`;
 
   $('o-code').textContent = o.iata || o.icao;
-  $('o-city').textContent = o.city || o.name;
+  $('o-city').textContent = cityName(o);
   $('o-city').title = o.name;
   $('d-code').textContent = d.iata || d.icao;
-  $('d-city').textContent = d.city || d.name;
+  $('d-city').textContent = cityName(d);
   $('d-city').title = d.name;
 
   $('progress').style.width = `${Math.round(s.progress * 100)}%`;
   $('track-plane').style.left = `${s.progress * 100}%`;
 
   const t = flight.times;
-  $('t-dep').textContent = fmtTime(s.dep, o.timezone);
-  $('t-dep-sub').textContent = subline(s.dep, t.scheduledDeparture, s.depDelay, o.timezone);
-  $('t-arr').textContent = fmtTime(s.arr, d.timezone);
-  $('t-arr-sub').textContent = subline(s.arr, t.scheduledArrival, s.arrDelay, d.timezone);
+  // Orario grande nel fuso del PC, sotto in blu l'ora locale dell'aeroporto.
+  $('t-dep').textContent = fmtTime(s.dep);
+  setChunks($('t-dep-local'), localLine(s.dep, o));
+  setChunks($('t-dep-sub'), subline(s.dep, t.scheduledDeparture, s.depDelay));
+  $('t-arr').textContent = fmtTime(s.arr);
+  setChunks($('t-arr-local'), localLine(s.arr, d));
+  setChunks($('t-arr-sub'), subline(s.arr, t.scheduledArrival, s.arrDelay));
   $('t-dur').textContent = fmtDuration(s.duration);
-  $('t-dur-sub').textContent = s.remaining != null
-    ? `mancano ${fmtDuration(s.remaining)}`
-    : s.durationEstimated ? 'stimata' : '';
+  setChunks($('t-dur-sub'), s.remaining != null
+    ? aroundValue('remaining', fmtDuration(s.remaining))
+    : s.durationEstimated ? [tr('estimated')] : []);
   $('t-dep').classList.toggle('late', s.depDelay > 15 * 60e3);
   $('t-arr').classList.toggle('late', s.arrDelay > 15 * 60e3);
 
@@ -158,17 +176,47 @@ function checkDelay(flight, s) {
   window.flybye.notify(alert.title, alert.body);
 }
 
-function subline(best, scheduled, delay, tz, extra) {
+// Mette nel riquadro dei pezzi di testo che non vengono mai spezzati a metà:
+// se serve andare a capo, si va a capo tra un pezzo e l'altro.
+function setChunks(el, chunks) {
+  el.textContent = '';
+  chunks.filter(Boolean).forEach((c, i) => {
+    if (i) el.appendChild(document.createTextNode(' '));
+    const span = document.createElement('span');
+    span.className = 'nw';
+    span.textContent = c;
+    el.appendChild(span);
+  });
+}
+
+// Divide una frase tradotta attorno al valore: "mancano {d}" -> ["mancano", "1 h"].
+function aroundValue(key, value) {
+  return tr(key).split('{d}').map((x) => x.trim()).reduce((acc, piece, i) => {
+    if (i) acc.push(value);
+    if (piece) acc.push(piece);
+    return acc;
+  }, []);
+}
+
+const cityName = (ap) => localCity(ap.city) || ap.iata || ap.name;
+
+// Riga blu: l'orario nel fuso locale dell'aeroporto.
+function localLine(ms, ap) {
+  if (!ms || !ap.timezone) return [];
+  return [fmtTime(ms, ap.timezone), tr('localTime', { city: cityName(ap) })];
+}
+
+// Riga grigia: giorno e orario previsto se è cambiato, nel fuso del PC.
+function subline(best, scheduled, delay) {
   const parts = [];
-  if (best) parts.push(fmtDay(best, tz));
-  if (scheduled && Math.abs(delay) >= 5 * 60e3) parts.push(`prev. ${fmtTime(scheduled, tz)}`);
-  if (extra) parts.push(extra);
-  return parts.join(' · ');
+  if (best) parts.push(fmtDay(best));
+  if (scheduled && Math.abs(delay) >= 5 * 60e3) parts.push(tr('scheduled', { t: fmtTime(scheduled) }));
+  return parts.map((p, i) => (i < parts.length - 1 ? `${p} ·` : p));
 }
 
 function setFooter(extra) {
-  const time = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(Date.now());
-  $('footer').textContent = `Dati: ${current.flight.source} · aggiornato alle ${time}${extra ? ' · ' + extra : ''}`;
+  const time = new Intl.DateTimeFormat(I18N.getLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(Date.now());
+  $('footer').textContent = tr('footer', { src: current.flight.source, t: time }) + (extra ? ` · ${extra}` : '');
 }
 
 // ---------- mappa ----------
@@ -213,7 +261,7 @@ async function updatePosition() {
   if (!pos) {
     if (current.provider === 'adsb') {
       $('not-departed').hidden = false;
-      $('not-departed').textContent = 'Nessun segnale ADS-B: il volo non è ancora partito o è fuori copertura.';
+      $('not-departed').textContent = tr('noAdsb');
       $('map-wrap').hidden = true;
     }
     return;
@@ -257,7 +305,7 @@ async function updatePosition() {
   if (to && from.distanceTo(to) > 0.5) angle = (Math.atan2(to.x - from.x, from.y - to.y) * 180) / Math.PI;
   L.marker(here, { icon: planeIcon(angle), zIndexOffset: 1000 }).addTo(layers);
 
-  $('m-alt').textContent = pos.altitudeFt != null ? `${Math.round(pos.altitudeFt * 0.3048).toLocaleString('it-IT')} m` : '';
+  $('m-alt').textContent = pos.altitudeFt != null ? `${Math.round(pos.altitudeFt * 0.3048).toLocaleString(I18N.getLocale())} m` : '';
   $('m-spd').textContent = pos.speedKts != null ? `${Math.round(pos.speedKts * 1.852)} km/h` : '';
   $('m-alt').hidden = !$('m-alt').textContent;
   $('m-spd').hidden = !$('m-spd').textContent;

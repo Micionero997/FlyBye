@@ -1,5 +1,7 @@
 'use strict';
 
+const tzlookup = require('@photostructure/tz-lookup');
+
 // Distanza ortodromica in km tra due coordinate.
 function haversineKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
@@ -26,4 +28,32 @@ function splitCode(code) {
   return { prefix: m[1], number: m[2] };
 }
 
-module.exports = { haversineKm, normalizeCode, splitCode };
+function validZone(tz) {
+  if (!tz || typeof tz !== 'string') return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Ogni aeroporto deve avere il suo fuso orario (es. Europe/Dublin): se la fonte
+// non lo fornisce, o ne fornisce uno non valido, lo ricaviamo dalle coordinate.
+// Senza fuso gli orari verrebbero mostrati nell'ora del PC.
+function fixTimezones(flight) {
+  for (const ap of [flight && flight.origin, flight && flight.destination]) {
+    if (!ap || validZone(ap.timezone)) continue;
+    ap.timezone = null;
+    if (typeof ap.lat === 'number' && typeof ap.lon === 'number') {
+      try {
+        ap.timezone = tzlookup(ap.lat, ap.lon);
+      } catch {
+        /* resta null */
+      }
+    }
+  }
+  return flight;
+}
+
+module.exports = { haversineKm, normalizeCode, splitCode, fixTimezones, validZone };

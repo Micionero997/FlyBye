@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="it">
+<html>
 <head>
   <meta charset="utf-8" />
   <meta
@@ -14,9 +14,9 @@
   <main id="panel" class="glass">
     <header class="titlebar">
       <div class="lights">
-        <button id="btn-close" class="light red" title="Chiudi" aria-label="Chiudi"></button>
-        <button id="btn-min" class="light yellow" title="Riduci a icona" aria-label="Riduci a icona"></button>
-        <button id="btn-pin" class="light green on" title="Sempre in primo piano: attivo" aria-label="Sempre in primo piano"></button>
+        <button id="btn-close" class="light red"></button>
+        <button id="btn-min" class="light yellow"></button>
+        <button id="btn-pin" class="light green on"></button>
       </div>
       <div class="brand">FlyBye</div>
       <div class="spacer"></div>
@@ -24,8 +24,8 @@
 
     <form id="search" class="search" autocomplete="off">
       <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.2 19.8l-4.6-4.6a7.5 7.5 0 10-1.4 1.4l4.6 4.6zM4.5 10.5a6 6 0 1112 0 6 6 0 01-12 0z"/></svg>
-      <input id="code" type="text" placeholder="Codice volo, es. AZ610" spellcheck="false" maxlength="10" />
-      <button id="go" type="submit" aria-label="Cerca">
+      <input id="code" type="text" data-i18n-placeholder="placeholder" spellcheck="false" maxlength="10" />
+      <button id="go" type="submit" data-i18n-label="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h12.2l-4.6-4.6L14 6l7 7-7 7-1.4-1.4 4.6-4.6H5z"/></svg>
       </button>
     </form>
@@ -58,17 +58,19 @@
 
       <div class="grid">
         <div class="cell">
-          <div class="label">Partenza</div>
+          <div class="label" data-i18n="departure"></div>
           <div id="t-dep" class="value"></div>
+          <div id="t-dep-local" class="local"></div>
           <div id="t-dep-sub" class="sub"></div>
         </div>
         <div class="cell">
-          <div class="label">Arrivo</div>
+          <div class="label" data-i18n="arrival"></div>
           <div id="t-arr" class="value"></div>
+          <div id="t-arr-local" class="local"></div>
           <div id="t-arr-sub" class="sub"></div>
         </div>
         <div class="cell">
-          <div class="label">Durata</div>
+          <div class="label" data-i18n="duration"></div>
           <div id="t-dur" class="value"></div>
           <div id="t-dur-sub" class="sub"></div>
         </div>
@@ -81,13 +83,15 @@
           <span id="m-spd" class="chip glass-chip"></span>
         </div>
       </div>
-      <p id="not-departed" class="hint" hidden>La mappa comparirà appena l'aereo decolla.</p>
+      <p id="not-departed" class="hint" hidden></p>
 
       <footer id="footer" class="footer"></footer>
     </section>
   </main>
 
   <script src="../../node_modules/leaflet/dist/leaflet.js"></script>
+  <script src="i18n.js"></script>
+  <script src="cities.js"></script>
   <script src="format.js"></script>
   <script src="renderer.js"></script>
 </body>

@@ -2,13 +2,17 @@
 
 // Funzioni di formattazione, condivise tra interfaccia e test.
 (function (root) {
+  const I18N = typeof module !== 'undefined' && module.exports ? require('./i18n') : root.FlyI18n;
+  const t_ = I18N.t;
+  const loc = () => I18N.getLocale();
+
   function fmtTime(ms, timeZone) {
     if (!ms) return '—';
-    const opts = { hour: '2-digit', minute: '2-digit' };
+    const opts = { hour: I18N.getLang() === 'it' ? '2-digit' : 'numeric', minute: '2-digit' };
     try {
-      return new Intl.DateTimeFormat('it-IT', { ...opts, timeZone: timeZone || undefined }).format(ms);
+      return new Intl.DateTimeFormat(loc(), { ...opts, timeZone: timeZone || undefined }).format(ms);
     } catch {
-      return new Intl.DateTimeFormat('it-IT', opts).format(ms);
+      return new Intl.DateTimeFormat(loc(), opts).format(ms);
     }
   }
 
@@ -16,9 +20,9 @@
     if (!ms) return '';
     const opts = { day: 'numeric', month: 'short' };
     try {
-      return new Intl.DateTimeFormat('it-IT', { ...opts, timeZone: timeZone || undefined }).format(ms);
+      return new Intl.DateTimeFormat(loc(), { ...opts, timeZone: timeZone || undefined }).format(ms);
     } catch {
-      return new Intl.DateTimeFormat('it-IT', opts).format(ms);
+      return new Intl.DateTimeFormat(loc(), opts).format(ms);
     }
   }
 
@@ -62,13 +66,13 @@
   }
 
   function statusLabel(flight, s) {
-    if (s.canceled) return { text: 'Cancellato', tone: 'red' };
-    if (s.landed) return { text: 'Atterrato', tone: 'blue' };
-    if (s.departed) return { text: 'In volo', tone: 'green' };
-    if (flight.statusType === 'diverted') return { text: 'Dirottato', tone: 'red' };
-    if (s.depDelay > 15 * 60e3) return { text: 'In ritardo', tone: 'orange' };
-    if (s.dep) return { text: 'Programmato', tone: 'gray' };
-    return { text: 'Rotta trovata', tone: 'gray' };
+    if (s.canceled) return { text: t_('sCanceled'), tone: 'red' };
+    if (s.landed) return { text: t_('sLanded'), tone: 'blue' };
+    if (s.departed) return { text: t_('sInFlight'), tone: 'green' };
+    if (flight.statusType === 'diverted') return { text: t_('sDiverted'), tone: 'red' };
+    if (s.depDelay > 15 * 60e3) return { text: t_('sDelayed'), tone: 'orange' };
+    if (s.dep) return { text: t_('sScheduled'), tone: 'gray' };
+    return { text: t_('sRoute'), tone: 'gray' };
   }
 
   // Decide se avvisare per un ritardo. Avvisa la prima volta che il ritardo
@@ -81,11 +85,11 @@
     const route = `${(flight.origin && (flight.origin.iata || flight.origin.icao)) || ''} → ${(flight.destination && (flight.destination.iata || flight.destination.icao)) || ''}`;
     if (s.canceled) {
       if (last === 'canceled') return null;
-      return { key, level: 'canceled', title: `${code} cancellato`, body: `Il volo ${route} risulta cancellato.` };
+      return { key, level: 'canceled', title: t_('nCanceledTitle', { code }), body: t_('nCanceledBody', { route }) };
     }
     if (flight.statusType === 'diverted') {
       if (last === 'diverted') return null;
-      return { key, level: 'diverted', title: `${code} dirottato`, body: `Il volo ${route} è stato dirottato.` };
+      return { key, level: 'diverted', title: t_('nDivertedTitle', { code }), body: t_('nDivertedBody', { route }) };
     }
     if (s.landed) return null;
     const delay = Math.max(s.depDelay || 0, s.arrDelay || 0);
@@ -94,13 +98,13 @@
     const level = Math.floor(minutes / 15);
     if (typeof last === 'number' && level <= last) return null;
     const parts = [];
-    if (s.depDelay >= 5 * 60e3 && s.dep) parts.push(`partenza ${fmtTime(s.dep, flight.origin && flight.origin.timezone)} invece di ${fmtTime(t.scheduledDeparture, flight.origin && flight.origin.timezone)}`);
-    if (s.arrDelay >= 5 * 60e3 && s.arr) parts.push(`arrivo ${fmtTime(s.arr, flight.destination && flight.destination.timezone)} invece di ${fmtTime(t.scheduledArrival, flight.destination && flight.destination.timezone)}`);
+    if (s.depDelay >= 5 * 60e3 && s.dep) parts.push(t_('nDep', { a: fmtTime(s.dep), b: fmtTime(t.scheduledDeparture) }));
+    if (s.arrDelay >= 5 * 60e3 && s.arr) parts.push(t_('nArr', { a: fmtTime(s.arr), b: fmtTime(t.scheduledArrival) }));
     return {
       key,
       level,
-      title: `${code} in ritardo di ${fmtDuration(delay)}`,
-      body: `${route}: ${parts.join(', ') || 'orari aggiornati'}.`,
+      title: t_('nDelayTitle', { code, d: fmtDuration(delay) }),
+      body: `${route}: ${parts.join(', ') || t_('nUpdated')}.`,
     };
   }
 
